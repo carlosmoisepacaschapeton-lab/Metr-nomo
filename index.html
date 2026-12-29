@@ -838,6 +838,7 @@ body.printing{margin:0;padding:0}
  <div id="work">
   <aside>
     <div id="tools">
+      <button id="keyBtn" style="grid-column:1/-1;font-size:11px">Tonalidad<br><span id="keyLabel">Do mayor</span></button>
       <button id="acc" style="grid-column:1/-1;font-size:11px">♯ ♭ ♮<br>Alteraciones</button>
       <button id="barsBtn" style="grid-column:1/-1;font-size:11px">𝄆 Barras 𝄇</button>
       <button id="tap"><svg viewBox="0 0 24 24"><path d="M5 3l15 10-7 1-4 7z"/></svg>Tocar</button>
@@ -875,7 +876,11 @@ body.printing{margin:0;padding:0}
    <button id="nextBar" aria-label="Compás siguiente">›</button>
    <label>BPM <input type="number" min="30" max="240" value="80" id="scoreTempo"></label>
  </div>
- <dialog id="altMenu" class="signs"><strong>Alteraciones</strong>
+ <dialog id="keyDialog" class="signs"><strong>Tonalidad de la partitura</strong>
+<select id="keyMode" aria-label="Modo"><option value="0">Mayores</option><option value="1">Menores</option></select>
+<div id="keyList" style="max-height:55dvh;overflow:auto;overscroll-behavior:contain"></div>
+<form method="dialog"><button>Cancelar</button></form></dialog>
+<dialog id="altMenu" class="signs"><strong>Alteraciones</strong>
 <button data-alt="1">♯ Sostenido</button><button data-alt="-1">♭ Bemol</button><button data-alt="0">♮ Becuadro</button><button data-alt="clear">Quitar signo</button><form method="dialog"><button>Cancelar</button></form></dialog>
 <style>#scorePaper svg.repeatFrom{outline:3px solid #159670;outline-offset:-3px}#reading #pickRepeat,#reading #applyRepeat{background:#80e6dc;color:#112133;font-weight:bold}</style>
 <dialog id="confirmRepeat" class="signs"><strong>Confirmar repetición</strong>
@@ -2368,7 +2373,46 @@ body.printing{margin:0;padding:0}
         if(["sol","fa","do3","do4"].includes(v))setClef(changing,v);
         $("clefDialog").returnValue="";
       };
-      const startX=i=>i%(score.perLine||4)?12:i===0?(marks(i).start?134:88):64;
+      const keys=[
+        ["Do","Sol","Re","La","Mi","Si","Fa♯","Do♯","Fa","Si♭","Mi♭","La♭","Re♭","Sol♭","Do♭"],
+        ["La","Mi","Si","Fa♯","Do♯","Sol♯","Re♯","La♯","Re","Sol","Do","Fa","Si♭","Mi♭","La♭"]
+      ];
+      const keyName=(m,k)=>keys[m][k<0?7-k:k]+(m?" menor":" mayor");
+      const fifths=()=>score.fifths||0;
+      const orderOf=k=>k<0?[6,2,5,1,4,0,3]:[3,0,4,1,5,2,6];
+      const signatureWidth=()=>fifths()?Math.abs(fifths())*18+10:0;
+      const positions={
+        sol:[[8,5,9,6,3,7,4],[4,7,3,6,2,5,1]],
+        fa:[[6,3,7,4,1,5,2],[2,5,1,4,0,3,-1]],
+        do3:[[7,4,8,5,2,6,3],[3,6,2,5,1,4,0]],
+        do4:[[2,6,3,7,4,8,5],[5,8,4,7,3,6,2]]
+      };
+      function signature(i,r,y){
+        const k=fifths();
+        if(!k)return "";
+        const steps=positions[clefAt(r,i)][Number(k<0)];
+        return '<g data-fifths="'+k+'">'+steps.slice(0,Math.abs(k)).map((v,j)=>glyph(k<0?"e260":"e262",67+j*18,y-9*v,.06)).join("")+"</g>";
+      }
+      function fillKeys(){
+        const m=+$("keyMode").value;
+        $("keyList").replaceChildren();
+        for(const k of [0,1,2,3,4,5,6,7,-1,-2,-3,-4,-5,-6,-7]){
+          const b=document.createElement("button");
+          b.textContent=keyName(m,k)+"  ·  "+(k?Math.abs(k)+(k<0?" ♭":" ♯"):"sin signos");
+          b.dataset.key=k;
+          b.setAttribute("aria-pressed",k===fifths()&&m===(score.minor||0));
+          b.onclick=()=>{
+            remember();score.fifths=k;score.minor=m;$("keyDialog").close();refresh();
+            say(keyName(m,k)+" · "+(k?orderOf(k).slice(0,Math.abs(k)).map(d=>["Do","Re","Mi","Fa","Sol","La","Si"][d]+(k<0?"♭":"♯")).join(" "):"Sin alteraciones"));
+          };
+          $("keyList").append(b);
+        }
+      }
+      $("keyMode").onchange=fillKeys;
+      $("keyBtn").onclick=()=>edit(()=>{
+        $("keyMode").value=score.minor||0;fillKeys();$("keyDialog").showModal();$("keyList").scrollTop=0;
+      });
+      const startX=i=>i%(score.perLine||4)?12:(i===0?(marks(i).start?134:88):64)+signatureWidth();
       const lengthWritten=()=>score.bars.length-(score.pending?1:0);
       $("clef").onchange=()=>edit(()=>setClef(lineOf(bar),$("clef").value));
       let alteration=1;
@@ -2493,18 +2537,18 @@ body.printing{margin:0;padding:0}
           for(let r=0;r<rows();r++)for(const d of [27,45])
             out+=`<circle cx="${x}" cy="${bottom(r)-d}" r="3.4"/>`;
         }
-        if(m.start){const x=i===0?110:startX(i)-6;out+=line(x,5)+line(x+6,1.6);dots(x+13)}
+        if(m.start){const x=i===0?110+signatureWidth():startX(i)-6;out+=line(x,5)+line(x+6,1.6);dots(x+13)}
         if(m.end){out+=line(w-3,5)+line(w-10,1.6);dots(w-17)}
         if(m.double||m.finish)out+=line(w-9,1.5)+line(w-3,m.finish?5:1.5);
         if(m.first||m.second)out+=path(`M4 39V23H${w-3}${m.first?"V39":""}`,1.6)+`<text x="9" y="39" font-size="16" font-weight="bold">${m.first?1:2}.</text>`;
         return out;
       }
       function pitch(step,r,i=bar,j=0){
-        let shift=0;
+        const n=({fa:18,sol:30,do3:24,do4:22})[clefAt(r,i)]+step;
+        const keyCount=fifths();
+        let shift=orderOf(keyCount).indexOf(n%7)<Math.abs(keyCount)?Math.sign(keyCount):0;
         const track=score.bars[i][r];
         for(let k=j;k>=0;k--)if(track[k]?.v===step&&track[k].acc!=null){shift=track[k].acc;break}
-
-        const n=({fa:18,sol:30,do3:24,do4:22})[clefAt(r,i)]+step;
         return shift+12*(Math.floor(n/7)+1)+[0,2,4,5,7,9,11][n%7];
       }
       function describe(step,r,j=0){
@@ -2600,7 +2644,8 @@ body.printing{margin:0;padding:0}
           const y=bottom(r), rhythm=type()===1;
           for(let j=0;j<5;j++)if(!rhythm||j===2)out+=path(`M${first?16:0} ${y-j*18}H${w}`,1);
           if(first&&!rhythm)out+=type()===3?glyph("e069",22,y-36):clefAt(r,index).startsWith("do")?glyph("e05c",19,y-(clefAt(r,index)==="do3"?36:54),.058):clefAt(r,index)==="fa"?glyph("e062",20,y-54,.065):glyph("e050",20,y-18,.064);
-          if(!index)out+=glyph("e08"+beats(),65,y-54,.062)+glyph("e084",65,y-18,.062);
+          if(first&&!rhythm&&type()!==3)out+=signature(index,r,y);
+          if(!index)out+=glyph("e08"+beats(),65+signatureWidth(),y-54,.062)+glyph("e084",65+signatureWidth(),y-18,.062);
           if(guide)return;
           for(const n of line){
             const step=n.v,x=X(n.j);
@@ -2664,6 +2709,8 @@ body.printing{margin:0;padding:0}
         if(b.top<v.top||b.bottom>v.bottom)pad.scrollTop+=b.top-v.top-Math.max(0,(v.height-b.height)/2);
       }
       function refresh(){
+        $("keyBtn").hidden=type()===1||type()===3;
+        $("keyLabel").textContent=keyName(score.minor||0,fifths());
         $("clef").value=clefAt(0);
         const sx=pad.scrollLeft,sy=pad.scrollTop;
         pages($("scorePaper"));
@@ -2701,7 +2748,7 @@ body.printing{margin:0;padding:0}
         refresh();
       }
       function remember(){
-        redo=[];undo.push([bar,JSON.stringify(score.bars),score.pending,JSON.stringify(score.signs||{})]);
+        redo=[];undo.push([bar,JSON.stringify(score.bars),score.pending,JSON.stringify(score.signs||{}),fifths(),score.minor||0]);
         if(undo.length>60)undo.shift();
       }
       function put(slot,step){
@@ -2961,8 +3008,8 @@ body.printing{margin:0;padding:0}
       function restore(from,to){
         source=null;anchor=null;
         if(!from.length)return;
-        to.push([bar,JSON.stringify(score.bars),score.pending,JSON.stringify(score.signs||{})]);
-        const [i,b,pending,signs]=from.pop();score.signs=JSON.parse(signs);score.pending=pending;
+        to.push([bar,JSON.stringify(score.bars),score.pending,JSON.stringify(score.signs||{}),fifths(),score.minor||0]);
+        const [i,b,pending,signs,k,m]=from.pop();score.fifths=k;score.minor=m;score.signs=JSON.parse(signs);score.pending=pending;
         bar=i;score.bars=JSON.parse(b);selected=null;refresh();reveal();
         say(from===undo?"Cambio deshecho":"Cambio rehecho");
       }
