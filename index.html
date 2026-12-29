@@ -877,7 +877,7 @@ body.printing{margin:0;padding:0}
    <label>BPM <input type="number" min="30" max="240" value="80" id="scoreTempo"></label>
  </div>
  <dialog id="keyDialog" class="signs"><strong>Tonalidad de la partitura</strong>
-<select id="keyMode" aria-label="Modo"><option value="0">Mayores</option><option value="1">Menores</option></select>
+<select id="keyMode" aria-label="Modo"><option value="0">M · Mayores</option><option value="1">m · Menores</option></select>
 <div id="keyList" style="max-height:55dvh;overflow:auto;overscroll-behavior:contain"></div>
 <form method="dialog"><button>Cancelar</button></form></dialog>
 <dialog id="altMenu" class="signs"><strong>Alteraciones</strong>
@@ -2387,18 +2387,31 @@ body.printing{margin:0;padding:0}
         do3:[[7,4,8,5,2,6,3],[3,6,2,5,1,4,0]],
         do4:[[2,6,3,7,4,8,5],[5,8,4,7,3,6,2]]
       };
-      function signature(i,r,y){
-        const k=fifths();
+      function signature(i,r,y,k=fifths()){
         if(!k)return "";
         const steps=positions[clefAt(r,i)][Number(k<0)];
         return '<g data-fifths="'+k+'">'+steps.slice(0,Math.abs(k)).map((v,j)=>glyph(k<0?"e260":"e262",67+j*18,y-9*v,.06)).join("")+"</g>";
       }
+      function shortKey(m,k){
+        const tonic=keys[m][k<0?7-k:k];
+        return tonic.replace(/^(Do|Re|Mi|Fa|Sol|La|Si)/,n=>({Do:"C",Re:"D",Mi:"E",Fa:"F",Sol:"G",La:"A",Si:"B"})[n])+(m?"m":"M");
+      }
+      function previewKey(k){
+        const c=clefAt(0,bar),y=110;
+        const clef=c==="sol"?glyph("e050",12,y-18,.064):c==="fa"?glyph("e062",12,y-54,.065):glyph("e05c",12,y-(c==="do3"?36:54),.058);
+        return `<svg aria-hidden="true" viewBox="0 0 205 152" style="width:104px;max-width:43%;background:white;border-radius:5px;color:#101726;fill:#101726">${[0,1,2,3,4].map(j=>path("M4 "+(y-18*j)+"H201",1.6)).join("")}${clef}${signature(bar,0,y,k)}</svg>`;
+      }
       function fillKeys(){
         const m=+$("keyMode").value;
-        $("keyList").replaceChildren();
+        $("keyList").replaceChildren();$("keyList").scrollTop=0;
         for(const k of [0,1,2,3,4,5,6,7,-1,-2,-3,-4,-5,-6,-7]){
           const b=document.createElement("button");
-          b.textContent=keyName(m,k)+"  ·  "+(k?Math.abs(k)+(k<0?" ♭":" ♯"):"sin signos");
+          if(Math.abs(k)===1){
+            const title=document.createElement("h4");title.textContent=k>0?"Con sostenidos ♯":"Con bemoles ♭";title.style.margin="10px 0 4px";$("keyList").append(title);
+          }
+          const notes=orderOf(k).slice(0,Math.abs(k)).map(d=>["Do","Re","Mi","Fa","Sol","La","Si"][d]+(k<0?"♭":"♯"));
+          b.style.cssText="display:flex;align-items:center;justify-content:space-between;text-align:left;gap:5px;padding:7px";
+          b.innerHTML=`<span><b>${keyName(m,k)} · ${shortKey(m,k)}</b><br><span style="font-size:11px">${notes.join(" ")||"Sin alteraciones"}</span></span>${previewKey(k)}`;
           b.dataset.key=k;
           b.setAttribute("aria-pressed",k===fifths()&&m===(score.minor||0));
           b.onclick=()=>{
@@ -2710,7 +2723,7 @@ body.printing{margin:0;padding:0}
       }
       function refresh(){
         $("keyBtn").hidden=type()===1||type()===3;
-        $("keyLabel").textContent=keyName(score.minor||0,fifths());
+        $("keyLabel").textContent=keyName(score.minor||0,fifths())+" · "+shortKey(score.minor||0,fifths());
         $("clef").value=clefAt(0);
         const sx=pad.scrollLeft,sy=pad.scrollTop;
         pages($("scorePaper"));
