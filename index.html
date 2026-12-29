@@ -850,7 +850,8 @@ body.printing{margin:0;padding:0}
     <select id="barPick" aria-label="Ir al compás"></select>
     <button id="smaller" aria-label="Alejar">−</button><button id="scale" aria-label="Restablecer tamaño">100%</button><button id="larger" aria-label="Acercar">+</button>
    </div>
-   <div id="arrange"><select id="perLine" aria-label="Compases por fila"><option value="4">4 por fila</option><option value="5">5 por fila</option></select><button id="orderBar" aria-pressed="false">↔ Ordenar</button></div>
+   <div id="arrange"><select id="clef" aria-label="Clave de melodía" style="flex:0 0 49px"><option value="sol">Sol</option><option value="fa">Fa</option></select><select id="perLine" aria-label="Compases por fila"><option value="4">4 por fila</option><option value="5">5 por fila</option></select><button id="orderBar" aria-pressed="false">Ordenar</button></div>
+   <dialog id="clefDialog" style="margin:auto;background:#172b44;color:white;padding:18px;border:none;border-radius:14px"><form method="dialog"><p id="clefRow"></p><button value="sol">Sol</button> <button value="fa">Fa</button> <button value="cancel">Cancelar</button></form></dialog>
    <div id="staff"><div id="scorePaper"></div></div>
    <div id="statusRow"><strong id="durationName"></strong><span id="filled"></span></div>
   </div>
@@ -2327,8 +2328,32 @@ body.printing{margin:0;padding:0}
       const say=text=>{$("result").textContent=text;if($("book").open)$("fileMsg").textContent=text};
       const path=(d,w=1.3)=>`<path d="${d}" stroke="currentColor" stroke-width="${w}" fill="none"/>`;
       const glyph=(code,x,y,scale=.072)=>`<path transform="translate(${x} ${y}) scale(${scale} ${-scale})" d="${glyphs[code]}"/>`;
-      function pitch(step,r){
-        const n=(r?18:30)+step;
+      const lineOf=i=>Math.floor(i/(score.perLine||4));
+      function bass(r,i=bar){
+        if(r)return true;
+        if(type()!==0)return false;
+        for(let k=lineOf(i);k>=0;k--)if(score.clefs?.[k]!=null)return score.clefs[k];
+        return !!score.fa;
+      }
+      let changing=0;
+      function setClef(line,fa){
+        (score.clefs??={})[line]=fa;
+        refresh();say("Renglón "+(line+1)+" · Clave de "+(fa?"Fa":"Sol"));
+      }
+      function pickClef(line){
+        changing=line;$("clefRow").textContent="Clave del renglón "+(line+1);
+        $("clefDialog").showModal();
+      }
+      $("clefDialog").onclose=()=>{
+        const v=$("clefDialog").returnValue;
+        if(v==="sol"||v==="fa")setClef(changing,v==="fa");
+        $("clefDialog").returnValue="";
+      };
+      const startX=i=>i%(score.perLine||4)?12:i===0?88:64;
+      const lengthWritten=()=>score.bars.length-(score.pending?1:0);
+      $("clef").onchange=()=>edit(()=>setClef(lineOf(bar),$("clef").value==="fa"));
+      function pitch(step,r,i=bar){
+        const n=(bass(r,i)?18:30)+step;
         return 12*(Math.floor(n/7)+1)+[0,2,4,5,7,9,11][n%7];
       }
       function describe(step,r){
@@ -2337,23 +2362,26 @@ body.printing{margin:0;padding:0}
         return type()===1?"Negra":name(pitch(step,r));
       }
       function drawBar(index,print=false){
-        const lines=score.bars[index].map(row=>gaps(row,print));
+        const guide=!score.bars[index];
+        const lines=(score.bars[index]||blank()).map(row=>gaps(row,print));
         const starts=[...new Set(lines.flat().map(n=>n.j))].sort((a,b)=>a-b);
-        const space=Math.max(260/starts.length,print?62:64);
-        const w=100+starts.length*space;
-        const X=j=>88+(starts.indexOf(j)+.5)*space;
+        const space=Math.max((348-startX(index))/starts.length,print?62:64);
+        const w=startX(index)+12+starts.length*space;
+        const left=startX(index),first=left>12;
+        const X=j=>left+(starts.indexOf(j)+.5)*space;
         if(!print&&index===bar){columns=starts;width=w}
-        let out=print?"":`<text x="14" y="18" font-size="15" font-weight="bold" fill="${index===bar?"#0876ba":"#506784"}">C. ${index+1}</text>`;
-        if(!print)for(let k=0;k<starts.length;k++){
+        let out=print||guide?"":`<text x="14" y="18" font-size="15" font-weight="bold" fill="${index===bar?"#0876ba":"#506784"}">C. ${index+1}</text>`;
+        if(!print&&!guide)for(let k=0;k<starts.length;k++){
           const j=starts[k];
-          out+=`<rect data-column="${j}" x="${88+k*space+1}" width="${space-2}" y="6" height="${height()-12}" rx="6" fill="${k%2?"#eff5fa":"#fff"}"/><text x="${X(j)}" y="17" fill="#516783" font-size="12" text-anchor="middle">${j%64===0?1+j/64:"·"}</text>`;
+          out+=`<rect data-column="${j}" x="${left+k*space+1}" width="${space-2}" y="6" height="${height()-12}" rx="6" fill="${k%2?"#eff5fa":"#fff"}"/><text x="${X(j)}" y="17" fill="#516783" font-size="12" text-anchor="middle">${j%64===0?1+j/64:"·"}</text>`;
         }
-        if(rows()===2)out+=`<g transform="translate(1 280) scale(.15 .228)">${glyph("e000",0,0,1)}</g>`;
+        if(first&&rows()===2)out+=`<g transform="translate(1 280) scale(.15 .228)">${glyph("e000",0,0,1)}</g>`;
         lines.forEach((line,r)=>{
           const y=bottom(r), rhythm=type()===1;
-          for(let j=0;j<5;j++)if(!rhythm||j===2)out+=path(`M16 ${y-j*18}H${w-10}`,1);
-          if(!rhythm)out+=type()===3?glyph("e069",22,y-36):r?glyph("e062",20,y-54,.065):glyph("e050",20,y-18,.064);
-          out+=glyph("e08"+beats(),65,y-54,.062)+glyph("e084",65,y-18,.062);
+          for(let j=0;j<5;j++)if(!rhythm||j===2)out+=path(`M${first?16:0} ${y-j*18}H${w}`,1);
+          if(first&&!rhythm)out+=type()===3?glyph("e069",22,y-36):bass(r,index)?glyph("e062",20,y-54,.065):glyph("e050",20,y-18,.064);
+          if(!index)out+=glyph("e08"+beats(),65,y-54,.062)+glyph("e084",65,y-18,.062);
+          if(guide)return;
           for(const n of line){
             const step=n.v,x=X(n.j);
             if(n.empty&&!print){out+=`<circle cx="${x}" cy="${y-36}" r="4" fill="#a3b8d0"/>`;continue}
@@ -2366,15 +2394,16 @@ body.printing{margin:0;padding:0}
           }
         });
         const top=type()===1?68:52,end=bottom(rows()-1)-(type()===1?16:0);
-        out+=path(`M16 ${top}V${end}M${w-11} ${top}V${end}`);
-        if(index===score.bars.length-1)out+=path(`M${w-5} ${top}V${end}`,4);
+        if(first)out+=path(`M16 ${top}V${end}`);
+        if(!guide)out+=path(`M${w-1} ${top}V${end}`,2);
+        if(print&&index===lengthWritten()-1)out+=path(`M${w-7} ${top}V${end}`,4);
         return `<svg viewBox="0 0 ${w} ${height()}" style="width:${print?100:w/3.6}%;color:#101726;fill:#101726" xmlns="http://www.w3.org/2000/svg">${out}<g id="inkLayer${print?"print"+index:index===bar?"":"other"+index}"></g></svg>`;
       }
       let source=null,ordering=false;
       function arrange(on){
         ordering=on;source=null;
         $("orderBar").setAttribute("aria-pressed",on);
-        $("orderBar").textContent=on?"✓ Listo":"↔ Ordenar";
+        $("orderBar").textContent=on?"✓ Listo":"Ordenar";
         if(on)say("Toca el compás que quieres mover.");
       }
       $("orderBar").onclick=()=>edit(()=>{arrange(!ordering);refresh();if(!ordering)say("Edición activa")});
@@ -2383,7 +2412,8 @@ body.printing{margin:0;padding:0}
         const count=score.perLine===5?5:4,lines=rows()===2?4:7;
         root.replaceChildren();
         let leaf,line;
-        score.bars.forEach((_,i)=>{
+        const slots=print?lengthWritten():Math.ceil(score.bars.length/(count*lines))*count*lines;
+        for(let i=0;i<slots;i++){
           if(i%(count*lines)===0){
             leaf=document.createElement("div");leaf.className="leaf";
             leaf.innerHTML="<h3></h3><small></small>";
@@ -2394,13 +2424,15 @@ body.printing{margin:0;padding:0}
           if(i%count===0){line=document.createElement("div");line.className="system";leaf.append(line)}
           line.insertAdjacentHTML("beforeend",drawBar(i,print));
           const svg=line.lastChild;
+          svg.setAttribute("preserveAspectRatio","none");svg.style.aspectRatio="360 / "+height();
           svg.style.width=100/count+"%";
           if(!print){
-            svg.dataset.bar=i;
+            if(i>=score.bars.length)svg.dataset.guide=i;
+            else svg.dataset.bar=i;
             svg.classList.toggle("currentBar",i===bar);
             svg.classList.toggle("picked",i===source);
           }
-        });
+        }
       }
       const activeStaff=()=>pad.querySelector("svg.currentBar");
       function reveal(){
@@ -2409,8 +2441,10 @@ body.printing{margin:0;padding:0}
         if(b.top<v.top||b.bottom>v.bottom)pad.scrollTop+=b.top-v.top-Math.max(0,(v.height-b.height)/2);
       }
       function refresh(){
+        $("clef").value=bass(0)?"fa":"sol";
+        const sx=pad.scrollLeft,sy=pad.scrollTop;
         pages($("scorePaper"));
-        sizePaper();ranges();
+        sizePaper();pad.scrollTo(sx,sy);ranges();
         const n=score.bars[bar].flat().reduce((a,v)=>a+(v?.len||0),0);
         $("filled").textContent=n===ticks()*rows()?"✓ Completo":Math.round(n*1000/(ticks()*rows()))/10+" % escrito";
         $("prevBar").disabled=bar===0;
@@ -2432,15 +2466,15 @@ body.printing{margin:0;padding:0}
       function resetEditor(){
         halt();cancelInk();bar=0;selected=null;undo=[];redo=[];$("scope").value="all";
         if(!drafts.has(key()))drafts.set(key(),{bars:[blank()],title:"",tempo:80});
-        score=drafts.get(key());arrange(false);$("perLine").value=score.perLine===5?"5":"4";
+        score=drafts.get(key());$("clef").hidden=type()!==0;$("clef").value=score.fa?"fa":"sol";arrange(false);$("perLine").value=score.perLine===5?"5":"4";
         $("scoreName").value=score.title;
         $("scoreTempo").value=score.tempo;
         palette();pad.scrollTop=0;pad.scrollLeft=0;
-        say(type()===0?"La primera línea inferior es Mi4.":"Elige una posición para empezar.");
+        say(type()===0?(score.fa?"Primera línea Sol2.":"Primera línea Mi4."):"Elige una posición para empezar.");
         refresh();
       }
       function remember(){
-        redo=[];undo.push([bar,JSON.stringify(score.bars)]);
+        redo=[];undo.push([bar,JSON.stringify(score.bars),score.pending]);
         if(undo.length>60)undo.shift();
       }
       function put(slot,step){
@@ -2450,8 +2484,15 @@ body.printing{margin:0;padding:0}
           if(row.some((n,k)=>n&&k!==j&&k<j+len&&k+n.len>j)){say("Ya hay otra figura en ese espacio. Bórrala primero.");return}
         }
         remember();
+        const fresh=!row[j]&&step!==null;
+        if(bar===score.bars.length-1&&fresh)score.pending=false;
         row[j]=step===null?null:{v:step,len,f:figure,dot};
         selected=step===null?null:slot;
+        if(fresh&&score.bars[bar].every(track=>track.reduce((sum,n)=>sum+(n?.len||0),0)===ticks())&&
+           (bar===score.bars.length-1||!score.bars[bar+1].some(track=>track.some(Boolean)))){
+          if(bar===score.bars.length-1){score.bars.push(blank());score.pending=true}
+          bar++;selected=null;refresh();reveal();say("Compás "+bar+" completo · Sigue en el "+(bar+1));return;
+        }
         refresh();
         say(step===null?"Figura borrada":(step==="rest"?"Silencio":type()===1?values[figure]:describe(step,r))+" · Tiempo "+(Math.floor(j/64)+1)+(rows()===2?(r?" · Fa":" · Sol"):""));
       }
@@ -2475,7 +2516,7 @@ body.printing{margin:0;padding:0}
         }
         cancelInk();
         if(Math.min(...xs)>width-38 && Math.max(...ys)-Math.min(...ys)>48 && Math.max(...xs)-Math.min(...xs)<15){
-          say(score.bars[bar].flat().reduce((a,n)=>a+(n?.len||0),0)<ticks()*rows()?"Faltan tiempos. Usa Silencio para completarlos.":"Compás completo. Pulsa ＋ Compás para seguir.");
+          say(score.bars[bar].flat().reduce((a,n)=>a+(n?.len||0),0)<ticks()*rows()?"Faltan tiempos. Usa Silencio para completarlos.":"Compás completo. Continúa en el siguiente compás.");
           return;
         }
         if(points.length<4||Math.max(...xs)-Math.min(...xs)<4||Math.max(...ys)-Math.min(...ys)<3||best<10){
@@ -2587,9 +2628,9 @@ body.printing{margin:0;padding:0}
         }
       });
       function selection(){
-        if($("scope").value==="one")return [bar,bar];
-        if($("scope").value==="range")return [$("fromBar").selectedIndex,$("toBar").selectedIndex];
-        return [0,score.bars.length-1];
+        if($("scope").value==="one")return [Math.min(bar,lengthWritten()-1),Math.min(bar,lengthWritten()-1)];
+        if($("scope").value==="range")return ["fromBar","toBar"].map(id=>Math.min($(id).selectedIndex,lengthWritten()-1));
+        return [0,lengthWritten()-1];
       }
       $("rewind").onclick=()=>jump(selection()[0]);
       $("books").onclick=()=>edit(()=>{$("fileMsg").textContent="";$("book").showModal()});
@@ -2601,11 +2642,23 @@ body.printing{margin:0;padding:0}
         if(!e.isPrimary||e.button!==0||running)return;
         const target=document.elementFromPoint(e.clientX,e.clientY)?.closest("#scorePaper svg");
         if(!target)return;
-        const index=Number(target.dataset.bar);
+        const index=Number(target.dataset.bar??target.dataset.guide);
+        const box=target.getBoundingClientRect();
+        if(!ordering&&type()===0&&startX(index)>12&&e.clientX-box.left<box.width*60/360){
+          commitInk();pickClef(lineOf(index));return;
+        }
+        if(target.dataset.guide!=null){
+          if(ordering)return;
+          commitInk();remember();score.pending=false;
+          while(score.bars.length<=index)score.bars.push(blank());
+          bar=index;refresh();
+          if(box.width<155){zoom=Math.min(10,zoom*230/box.width);sizePaper()}
+          reveal();say("Compás "+(bar+1)+" listo para escribir.");return;
+        }
         if(ordering){
           if(source===null){source=bar=index;refresh();say("Compás "+(bar+1)+" · Toca su nueva posición.");return}
           if(index!==source){
-            remember();score.bars.splice(index,0,score.bars.splice(source,1)[0]);
+            remember();score.pending=false;score.bars.splice(index,0,score.bars.splice(source,1)[0]);
           }
           bar=index;source=null;refresh();say("Compás "+(bar+1)+" · Toca otro o pulsa Listo.");return;
         }
@@ -2615,9 +2668,9 @@ body.printing{margin:0;padding:0}
         }
         if(index!==bar){commitInk();bar=index;selected=null;refresh();say("Compás "+(bar+1))}
         const p=point(e);
-        if(p.y<21||p.x<88||p.x>=width)return;
-        if(p.x>=width-22&&lastSlot)commitInk();
-        const slot={j:columns[Math.min(columns.length-1,Math.floor((p.x-88)*columns.length/(width-100)))],r:rows()===2&&p.y>166?1:0};
+        if(p.y<21||p.x<startX(bar)||p.x>=width)return;
+        if(p.x>=width-22&&lastSlot){commitInk();return}
+        const slot={j:columns[Math.min(columns.length-1,Math.floor((p.x-startX(bar))*columns.length/(width-startX(bar)-12)))],r:rows()===2&&p.y>166?1:0};
         if(tool==="eraseNote"){
           const row=score.bars[bar][slot.r];
           const start=row.findIndex((n,j)=>n&&j<=slot.j&&j+n.len>slot.j);
@@ -2628,7 +2681,7 @@ body.printing{margin:0;padding:0}
         if(tool==="tap"){writeAt(slot,p.y);return}
         if(tool==="rest"){put(slot,"rest");return}
         clearTimeout(waitInk);
-        if(lastSlot&&(slot.r!==lastSlot.r||slot.j!==lastSlot.j))commitInk();
+        if(lastSlot&&(slot.r!==lastSlot.r||slot.j!==lastSlot.j)){commitInk();if(bar!==index)return}
         lastSlot=slot;pointer=e.pointerId;pad.setPointerCapture(pointer);
         strokes.push([p]);
         $("inkLayer").insertAdjacentHTML("beforeend",`<polyline points="${p.x},${p.y}" fill="none" stroke="#1176ca" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`);
@@ -2651,7 +2704,7 @@ body.printing{margin:0;padding:0}
       for(const id of ["pen","tap","rest","move","eraseNote"])$(id).onclick=()=>edit(()=>choose(id));
       $("scoreType").onchange=$("scoreMeter").onchange=resetEditor;
       $("newBar").onclick=()=>edit(()=>{
-        remember();bar=score.bars.push(blank())-1;pad.scrollLeft=0;selected=null;refresh();reveal();say("Nuevo compás");
+        remember();score.pending=false;bar=score.bars.push(blank())-1;pad.scrollLeft=0;selected=null;refresh();reveal();say("Nuevo compás");
       });
       for(const id of ["prevBar","nextBar"])$(id).onclick=()=>edit(()=>{
         bar+=id==="prevBar"?-1:1;pad.scrollLeft=0;selected=null;refresh();reveal();say("");
@@ -2659,8 +2712,8 @@ body.printing{margin:0;padding:0}
       function restore(from,to){
         source=null;
         if(!from.length)return;
-        to.push([bar,JSON.stringify(score.bars)]);
-        const [i,b]=from.pop();
+        to.push([bar,JSON.stringify(score.bars),score.pending]);
+        const [i,b,pending]=from.pop();score.pending=pending;
         bar=i;score.bars=JSON.parse(b);selected=null;refresh();reveal();
         say(from===undo?"Cambio deshecho":"Cambio rehecho");
       }
@@ -2704,7 +2757,7 @@ body.printing{margin:0;padding:0}
                 const v=row[j]?.v, seconds=step*(row[j]?.len||0);if(typeof v!=="number")return;
                 if(type()===1||type()===3)subdivisionVoice(type()===1?"Bloque de madera":drumsByStep[v],t,seconds,mg,.75);
                 else {
-                  const hz=440*2**((pitch(v,r)-69)/12);
+                  const hz=440*2**((pitch(v,r,i)-69)/12);
                   sound(t,hz,seconds*.99,"sine",mg,.4);
                   sound(t,hz*2,seconds*.6,"sine",mg,.13);
                   sound(t,hz*3,seconds*.4,"sine",mg,.06);
