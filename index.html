@@ -1653,40 +1653,70 @@
       o.stop(end);
     }
 
+    // Two repeatable mechanical clicks, independent of the pattern and subdivision.
+    const mechanicalClicks = new Map();
+    function mechanicalClick(downbeat) {
+      if (mechanicalClicks.has(downbeat)) return mechanicalClicks.get(downbeat);
+      const rate = ctx.sampleRate;
+      const buffer = ctx.createBuffer(1, Math.ceil(rate * 0.08), rate);
+      const data = buffer.getChannelData(0);
+      const hz = downbeat ? 2100 : 1310;
+      let peak = 0;
+      for (let i = 0; i < data.length; i++) {
+        const time = i / rate, phase = 2 * Math.PI * hz * time;
+        const strike = (Math.random() * 2 - 1) * Math.exp(-time * 950);
+        const ring = Math.sin(phase) * Math.exp(-time * (downbeat ? 62 : 105))
+          + 0.36 * Math.sin(phase * 1.63) * Math.exp(-time * 175)
+          + 0.22 * Math.sin(phase * 0.49) * Math.exp(-time * 145);
+        data[i] = (ring + 0.38 * strike) * Math.min(1, time / 0.0002);
+        peak = Math.max(peak, Math.abs(data[i]));
+      }
+      for (let i = 0; i < data.length; i++) data[i] *= 0.98 / peak;
+      mechanicalClicks.set(downbeat, buffer);
+      return buffer;
+    }
     function instrument(n, t, l, g, a, key) {
       if (!a) return;
       if (current === 1) return subdivisionVoice(n, t, l, g, a, key);
       if (perc.includes(n)) {
-        let len = /abierto|ride|crash/.test(n) ? 0.25 : 0.08,
-          b = ctx.createBuffer(
-            1,
-            Math.ceil(ctx.sampleRate * len),
-            ctx.sampleRate,
-          ),
-          v = b.getChannelData(0),
-          prev = 0,
-          h = [...n].reduce((s, c) => s + c.charCodeAt(0), 0);
-        for (let i = 0; i < v.length; i++) {
-          let z = Math.random() * 2 - 1,
-            x = i / ctx.sampleRate;
-          v[i] =
-            (/Charles|Platillo|Maracas|Shaker/.test(n)
-              ? (z - prev) * 0.5
-              : /Bombo/.test(n)
-                ? Math.sin(2 * Math.PI * 65 * x)
-                : 0.35 * z +
-                  0.6 *
-                    Math.sin(
-                      2 *
-                        Math.PI *
-                        (n === perc[0] ? 1850 : 300 + (h % 1400)) *
-                        x,
-                    )) * Math.exp(-x * (n === perc[0] ? 180 : 45));
-          prev = z;
+        let buffer;
+        if (current === 0 && g === pg && n === perc[0]) {
+          const downbeat = key === "0-0";
+          buffer = mechanicalClick(downbeat);
+          a *= downbeat ? 1.45 : 1;
+        } else {
+          let len = /abierto|ride|crash/.test(n) ? 0.25 : 0.08,
+            b = ctx.createBuffer(
+              1,
+              Math.ceil(ctx.sampleRate * len),
+              ctx.sampleRate,
+            ),
+            v = b.getChannelData(0),
+            prev = 0,
+            h = [...n].reduce((s, c) => s + c.charCodeAt(0), 0);
+          for (let i = 0; i < v.length; i++) {
+            let z = Math.random() * 2 - 1,
+              x = i / ctx.sampleRate;
+            v[i] =
+              (/Charles|Platillo|Maracas|Shaker/.test(n)
+                ? (z - prev) * 0.5
+                : /Bombo/.test(n)
+                  ? Math.sin(2 * Math.PI * 65 * x)
+                  : 0.35 * z +
+                    0.6 *
+                      Math.sin(
+                        2 *
+                          Math.PI *
+                          (n === perc[0] ? 1850 : 300 + (h % 1400)) *
+                          x,
+                      )) * Math.exp(-x * (n === perc[0] ? 180 : 45));
+            prev = z;
+          }
+          buffer = b;
         }
         let o = ctx.createBufferSource(),
           e = ctx.createGain();
-        o.buffer = b;
+        o.buffer = buffer;
         e.gain.value = a;
         o.connect(e);
         e.connect(g);
