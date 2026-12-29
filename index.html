@@ -855,7 +855,7 @@ body.printing{margin:0;padding:0}
     <select id="barPick" aria-label="Ir al compás"></select>
     <button id="smaller" aria-label="Alejar">−</button><button id="scale" aria-label="Restablecer tamaño">100%</button><button id="larger" aria-label="Acercar">+</button>
    </div>
-   <div hidden id="repeatHint" style="background:#123450;color:white;display:flex;align-items:center;justify-content:space-between;padding:3px;font-size:12px"><span id="repeatStep"></span><button id="cancelRepeat" style="min-height:32px">Cancelar</button></div>
+   <div hidden id="repeatHint" style="background:#123450;color:white;display:flex;align-items:center;justify-content:space-between;padding:3px;font-size:12px"><span id="repeatStep"></span><button hidden id="putMark" style="min-height:32px;padding:2px;font-size:11px;background:#83eadb;color:#102334">Aplicar</button><button id="cancelRepeat" style="min-height:32px">Cancelar</button></div>
 <div id="arrange"><select id="clef" aria-label="Clave de melodía" style="flex:0 0 61px"><option value="sol">Sol</option><option value="fa">Fa</option><option value="do3">Do 3ª</option><option value="do4">Do 4ª</option></select><select id="perLine" aria-label="Compases por fila"><option value="4">4 por fila</option><option value="5">5 por fila</option></select><button id="orderBar" aria-pressed="false">Ordenar</button></div>
    <dialog id="clefDialog" style="margin:auto;background:#172b44;color:white;padding:18px;border:none;border-radius:14px"><form method="dialog"><p id="clefRow"></p><button value="sol">Sol</button> <button value="fa">Fa</button> <button value="do3">Do en 3ª</button> <button value="do4">Do en 4ª</button> <button value="cancel">Cancelar</button></form></dialog>
    <div id="staff"><div id="scorePaper"></div></div>
@@ -886,12 +886,14 @@ body.printing{margin:0;padding:0}
 <dialog id="confirmRepeat" class="signs"><strong>Confirmar repetición</strong>
 <label>Inicio<select id="repeatA"></select></label><label>Final<select id="repeatB"></select></label><p id="repeatInfo"></p>
 <button id="applyRepeat">Aplicar</button><form method="dialog"><button>Volver</button></form></dialog>
-<dialog id="barMenu" class="signs"><strong>Barras y casillas</strong><button id="pickRepeat">Repetir con dos toques</button><div>O marca una barra por separado</div>
-<select id="signBar" aria-label="Compás para las barras"></select>
+<dialog id="barMenu" class="signs"><strong>Barras y casillas</strong><button id="pickRepeat">Repetir con dos toques</button><details style="padding:9px;background:#224568;border-radius:9px"><summary>Mover barra existente</summary><div id="moveList"></div></details>
+<small>Elige una barra y toca su destino en la hoja.</small>
 <button data-mark="start">‖: Inicio de repetición</button><button data-mark="end">:‖ Fin de repetición</button>
+<button data-mark="double">Doble barra</button><button data-mark="finish">Barra final</button>
+<label>Casillas y borrado<select id="signBar"></select></label>
 <button data-mark="first">1. Primera vez y repetir</button><button data-mark="second">2. Segunda vez</button>
 <small>Marca la primera vez en el último compás que se repite y la segunda en el siguiente.</small>
-<button data-mark="double">Doble barra</button><button data-mark="finish">Barra final</button><button data-mark="clear">Quitar marcas del compás</button>
+<button data-mark="clear">Quitar marcas del compás</button>
 <form method="dialog"><button>Listo</button></form></dialog>
 <dialog id="book">
   <div class="line"><h3>Mis partituras</h3><button onclick="this.closest('dialog').close()">Cerrar</button></div>
@@ -2436,8 +2438,64 @@ body.printing{margin:0;padding:0}
         const v=e.target.dataset.alt;if(v==null)return;
         $("altMenu").close();alteration=v;choose("acc");
       };
+      const names={start:"Inicio de repetición",end:"Fin de repetición",finish:"Barra final",double:"Doble barra"};
+      let placement=null;
+      function beginMark(key,from=null){
+        $("barMenu").close();choose("repeat");
+        placement={key,from,to:null};
+        $("arrange").hidden=true;$("repeatHint").hidden=false;
+        $("repeatStep").textContent=from===null?"Toca un compás":"Mover desde "+(from+1);
+        $("putMark").hidden=false;$("putMark").disabled=true;
+        say(names[key]+" · Toca el destino y revisa la posición.");
+      }
+      function previewMark(i){
+        const {key,from}=placement;
+        const start=key==="start";
+        const m=marks(i);
+        let error="";
+        if(i===from||m[key])error="Ya está en ese compás.";
+        else if(!start&&(m.end||m.double||m.finish))error="Ese borde ya tiene una barra. Elige otro.";
+        else if(from!==null&&(key==="start"||key==="end")){
+          const lo=Math.min(i,from),hi=Math.max(i,from);
+          for(let j=lo;j<=hi;j++){
+            if((j!==from&&marks(j)[key])||(start?j<hi&&marks(j).end:j>lo&&marks(j).start))error="No se puede cruzar otra barra de repetición.";
+          }
+        }
+        placement.to=i;
+        pad.querySelectorAll(".markPreview").forEach(el=>el.remove());
+        const svg=pad.querySelector('[data-bar="'+i+'"]');
+        const x=start?startX(i)-4:svg.viewBox.baseVal.width-4;
+        svg.insertAdjacentHTML("beforeend",`<path class="markPreview" d="M${x} 34V${height()-22}" stroke="${error?"#e34836":"#018970"}" stroke-width="6" vector-effect="non-scaling-stroke"/>`);
+        $("repeatStep").textContent=(start?"Inicio ":"Fin ")+(i+1);
+        $("putMark").disabled=!!error;
+        say(error||names[key]+(start?" antes del ":" después del ")+"compás "+(i+1)+".");
+      }
+      $("putMark").onclick=()=>{
+        if(!placement||placement.to===null||$("putMark").disabled)return;
+        const {key,from,to}=placement;
+        remember();score.signs??={};
+        if(from!==null)delete score.signs[from][key];
+        (score.signs[to]??={})[key]=true;
+        bar=to;choose("tap");say(names[key]+" · Compás "+(to+1));
+      };
+      $("moveList").onclick=e=>{
+        const {kind,origin}=e.target.dataset;
+        if(kind)beginMark(kind,Number(origin));
+      };
+      function moveList(){
+        const list=$("moveList");list.replaceChildren();
+        for(let i=0;i<lengthWritten();i++)for(const [key,label] of Object.entries(names)){
+          if(!marks(i)[key]||(key==="end"&&marks(i).first))continue;
+          const b=document.createElement("button");
+          b.dataset.kind=key;b.dataset.origin=i;b.textContent=label+" · Compás "+(i+1);
+          list.append(b);
+        }
+        list.parentElement.hidden=!list.childElementCount;
+        list.parentElement.open=false;
+      }
       let repeatFrom=null;
       function stopPicking(){
+        placement=null;$("putMark").hidden=true;pad.querySelectorAll(".markPreview").forEach(el=>el.remove());
         repeatFrom=null;
         $("repeatHint").hidden=true;$("arrange").hidden=false;
         pad.querySelectorAll(".repeatFrom").forEach(el=>el.classList.remove("repeatFrom"));
@@ -2451,6 +2509,7 @@ body.printing{margin:0;padding:0}
       $("cancelRepeat").onclick=()=>choose("tap");
       function pickRepeatBar(i){
         if(i>=lengthWritten()){say("Elige un compás de la partitura escrita.");return}
+        if(placement){previewMark(i);return}
         if(repeatFrom===null){
           repeatFrom=i;
           $("repeatStep").textContent="Desde "+(i+1)+" · Toca el final";
@@ -2498,19 +2557,20 @@ body.printing{margin:0;padding:0}
       function listBars(){
         const i=+$("signBar").value,m=marks(i);
         for(const b of $("barMenu").querySelectorAll("[data-mark]")){
-          b.setAttribute("aria-pressed",!!m[b.dataset.mark]);
+          if(!names[b.dataset.mark])b.setAttribute("aria-pressed",!!m[b.dataset.mark]);
         }
       }
       $("signBar").onchange=listBars;
       $("barsBtn").onclick=()=>edit(()=>{
         $("signBar").replaceChildren(...score.bars.slice(0,lengthWritten()).map((_,i)=>new Option("Compás "+(i+1),i)));
-        $("signBar").selectedIndex=Math.min(bar,lengthWritten()-1);listBars();$("barMenu").showModal();
+        $("signBar").selectedIndex=Math.min(bar,lengthWritten()-1);listBars();moveList();$("barMenu").showModal();
       });
       $("barMenu").onclick=e=>{
         const key=e.target.dataset.mark;if(!key)return;
+        if(names[key]){beginMark(key);return}
         const i=+$("signBar").value;
         if(key==="second"&&!marks(i).second&&(i===0||!marks(i-1).first)){
-          $("barMenu small").textContent="Marca primero la casilla 1 en el compás anterior.";return;
+          document.querySelector("#barMenu small:last-of-type").textContent="Marca primero la casilla 1 en el compás anterior.";return;
         }
         remember();score.signs??={};
         const m=score.signs[i]??={};
@@ -2527,7 +2587,7 @@ body.printing{margin:0;padding:0}
         }
         if(!m.end)delete m.first;
         if(!marks(i).first&&score.signs[i+1])delete score.signs[i+1].second;
-        bar=i;refresh();reveal();listBars();
+        bar=i;refresh();reveal();listBars();moveList();
       };
       function itinerary(first,last){
         const order=[];let begin=first;
