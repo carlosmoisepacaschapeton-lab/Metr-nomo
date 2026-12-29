@@ -855,7 +855,7 @@ body.printing{margin:0;padding:0}
     <select id="barPick" aria-label="Ir al compás"></select>
     <button id="smaller" aria-label="Alejar">−</button><button id="scale" aria-label="Restablecer tamaño">100%</button><button id="larger" aria-label="Acercar">+</button>
    </div>
-   <div hidden id="repeatHint" style="background:#123450;color:white;display:flex;align-items:center;justify-content:space-between;padding:3px;font-size:12px"><span id="repeatStep"></span><button hidden id="putMark" style="min-height:32px;padding:2px;font-size:11px;background:#83eadb;color:#102334">Aplicar</button><button id="cancelRepeat" style="min-height:32px">Cancelar</button></div>
+   <div hidden id="repeatHint" style="background:#123450;color:white;display:flex;align-items:center;justify-content:space-between;padding:3px;font-size:12px"><span id="repeatStep"></span><button id="spanOK" hidden style="background:#80e6dc;color:#112233;min-height:32px;padding:2px;font-size:12px">Vueltas</button><button hidden id="putMark" style="min-height:32px;padding:2px;font-size:11px;background:#83eadb;color:#102334">Aplicar</button><button id="cancelRepeat" style="min-height:32px">Cancelar</button></div>
 <div id="arrange"><select id="clef" aria-label="Clave de melodía" style="flex:0 0 61px"><option value="sol">Sol</option><option value="fa">Fa</option><option value="do3">Do 3ª</option><option value="do4">Do 4ª</option></select><select id="perLine" aria-label="Compases por fila"><option value="4">4 por fila</option><option value="5">5 por fila</option></select><button id="orderBar" aria-pressed="false">Ordenar</button></div>
    <dialog id="clefDialog" style="margin:auto;background:#172b44;color:white;padding:18px;border:none;border-radius:14px"><form method="dialog"><p id="clefRow"></p><button value="sol">Sol</button> <button value="fa">Fa</button> <button value="do3">Do en 3ª</button> <button value="do4">Do en 4ª</button> <button value="cancel">Cancelar</button></form></dialog>
    <div id="staff"><div id="scorePaper"></div></div>
@@ -893,13 +893,13 @@ body.printing{margin:0;padding:0}
 <label>Finales distintos<select id="vCount"><option>2</option><option>3</option><option>4</option></select></label>
 <div id="vRows"></div><p id="vInfo"></p>
 <button id="saveVolta">Aplicar</button><form method="dialog"><button>Cancelar</button></form><button id="removeVolta">Eliminar casillas</button></dialog>
-<style>#reading #qPad{display:flex;gap:7px}#reading #qPad button{font-size:20px;min-height:46px}#reading #qNumbers{width:100%;text-align:center;font-size:18px}#reading #qSave{background:#80e6dc;color:#102334}#qMsg{font-size:13px;min-height:20px;margin:6px 0}</style>
+<style>#reading #repeatStep{min-width:60px;text-align:center}#scorePaper:has(.spanBar) svg.currentBar:not(.spanBar){outline:none}#scorePaper .spanBar{outline:2px solid #008b76!important;outline-offset:-2px;filter:sepia(.8) hue-rotate(108deg) saturate(3);background:#98eee0}#scorePaper .spanBar rect[data-column]{fill:#baf2e5}#reading #qPad{display:flex;gap:7px}#reading #qPad button{font-size:20px;min-height:46px}#reading #qNumbers{width:100%;text-align:center;font-size:18px}#reading #qSave{background:#80e6dc;color:#102334}#qMsg{font-size:13px;min-height:20px;margin:6px 0}</style>
 <dialog id="quickVolta" class="signs"><strong id="qSpan"></strong>
-<p>¿En qué vueltas se toca?</p>
+<p>¿Hasta qué vuelta se toca?</p>
 <div id="qPad"><button autofocus>1</button><button>2</button><button>3</button><button>4</button></div>
-<input id="qNumbers" aria-label="Números de la casilla" inputmode="numeric" placeholder="O escribe los números" maxlength="12">
+<details id="manualNums"><summary>Escribir números</summary><input id="qNumbers" aria-label="Números de la casilla" inputmode="numeric" placeholder="O escribe los números" maxlength="12"></details>
 <p id="qMsg"></p>
-<button id="qSave">Aplicar</button><button id="qNext">Aplicar y marcar otra casilla</button><button id="qCancel">Cancelar</button></dialog>
+<button id="qSave">Aplicar</button><button id="qNext">Aplicar y marcar otra casilla</button><button id="qBack">Ajustar compases</button><button id="qCancel">Cancelar</button></dialog>
 <dialog id="barMenu" class="signs"><strong>Barras y casillas</strong><button id="newVolta"><svg width="56" height="18" viewBox="0 0 56 18" style="vertical-align:middle"><path d="M2 17V2H26V17 M30 17V2H55" stroke="currentColor" stroke-width="2" fill="none"/><text x="6" y="15">1.</text><text x="34" y="15">2.</text></svg> Casillas numeradas</button><details><summary>Editar casillas guardadas</summary><div id="voltaList"></div></details><button id="pickRepeat">Repetir con dos toques</button><details style="padding:9px;background:#224568;border-radius:9px"><summary>Mover barra existente</summary><div id="moveList"></div></details>
 <small>Elige una barra y toca su destino en la hoja.</small>
 <button data-mark="start">‖: Inicio de repetición</button><button data-mark="end">:‖ Fin de repetición</button>
@@ -2465,12 +2465,39 @@ body.printing{margin:0;padding:0}
       }
       const numbers=p=>p.label.match(/[1-4]/g).map(Number);
       let draftVolta=null;
-      function beginQuick(){
-        $("pickRepeat").click();voltaPick=true;
-        $("repeatStep").textContent="Toca el inicio";
-        say("Toca el primer compás de la casilla. Para uno solo, toca dos veces.");
+      let rangeEnd=null,continuation=false;
+      function highlightSpan(i){
+        if(repeatFrom===null)repeatFrom=i;
+        if(i<repeatFrom){
+          if(continuation){say("Esta casilla empieza en el compás "+(repeatFrom+1));return}
+          repeatFrom=i;
+        }
+        rangeEnd=i;
+        $("barPick").selectedIndex=i;
+        for(const node of pad.querySelectorAll("svg[data-bar]")){
+          const k=Number(node.dataset.bar);
+          node.classList.toggle("spanBar",k>=repeatFrom&&k<=i);
+        }
+        $("repeatStep").textContent=repeatFrom===i?"C. "+(i+1):"C. "+(repeatFrom+1)+"–"+(i+1);
+        $("spanOK").disabled=false;
+        say((i===repeatFrom?"1 compás":(i-repeatFrom+1)+" compases")+" · Toca otro para ajustar o pulsa Vueltas.");
       }
-      $("newVolta").onclick=beginQuick;
+      function beginQuick(next=null){
+        $("pickRepeat").click();voltaPick=true;
+        continuation=next!==null;
+        $("spanOK").hidden=false;$("spanOK").disabled=true;
+        $("repeatStep").textContent="Inicio";
+        say("Toca el primer compás y luego el último.");
+        if(continuation){
+          highlightSpan(next);
+          const node=pad.querySelector('[data-bar="'+next+'"]');
+          const rect=node.getBoundingClientRect(),view=pad.getBoundingClientRect();
+          if(rect.left<view.left||rect.right>view.right)pad.scrollLeft+=rect.left-view.left;
+          if(rect.top<view.top||rect.bottom>view.bottom)pad.scrollTop+=rect.top-view.top;
+        }
+      }
+      $("newVolta").onclick=()=>beginQuick();
+      $("spanOK").onclick=()=>quickRange(repeatFrom,rangeEnd);
       function quickRange(a,b){
         const old=groups().find(g=>g.parts.some(p=>p.start===a&&p.end===b));
         const part=old?.parts.find(p=>p.start===a);
@@ -2478,14 +2505,17 @@ body.printing{margin:0;padding:0}
         for(let i=a;i<=b;i++){
           const m=score.signs?.[i]||{};
           if((groupAt(i)&&groupAt(i)!==old)||m.first||m.second||m.end&&i!==b||m.start&&i!==a){
-            say("El tramo cruza otra casilla o barra. Vuelve a marcarlo.");repeatFrom=null;
+            say("El tramo cruza otra casilla o barra. Vuelve a marcarlo.");beginQuick();
             pad.querySelectorAll(".repeatFrom").forEach(e=>e.classList.remove("repeatFrom"));
             $("repeatStep").textContent="Toca el inicio";return;
           }
         }
-        draftVolta={a,b,old,part,prior};
+        const first=part?Math.min(...numbers(part)):prior?Math.max(...prior.parts.flatMap(numbers))+1:1;
+        draftVolta={a,b,old,part,prior,first:first>4?1:first};
+        $("manualNums").open=false;
+        $("qBack").hidden=!voltaPick;
         $("qSpan").textContent=a===b?"Compás "+(a+1):"Compases "+(a+1)+" a "+(b+1);
-        $("qNumbers").value=part?numbers(part).join(", "):"";
+        $("qNumbers").value=part?numbers(part).join(", "):String(draftVolta.first);
         $("qNext").hidden=b>=lengthWritten()-1;
 
         checkQuick();$("quickVolta").showModal();
@@ -2498,15 +2528,20 @@ body.printing{margin:0;padding:0}
         let error="";
         if(/[^1-4, .]/.test(raw))error="Elige números del 1 al 4.";
         else if(g&&g.parts.some(p=>p!==part&&numbers(p).some(n=>list.includes(n))))error="Esa vuelta ya tiene una casilla.";
-        for(const b of $("qPad").children)b.setAttribute("aria-pressed",list.includes(+b.textContent));
+        for(const b of $("qPad").children){
+          b.setAttribute("aria-pressed",list.includes(+b.textContent));
+          b.disabled=+b.textContent<draftVolta.first;
+        }
+        $("qNext").hidden=draftVolta.b>=lengthWritten()-1||list.includes(4)||!!part||!!groupAt(draftVolta.b+1);
+        $("qNext").textContent="Guardar y seguir con la "+(Math.max(0,...list)+1)+".ª vuelta";
         $("qMsg").textContent=error||(!list.length?"Elige una o varias vueltas.":"Se leerá en "+(list.length===1?"la vuelta ":"las vueltas ")+list.join(", ")+".");
         $("qSave").disabled=$("qNext").disabled=!!error||!list.length;
         return {list,g};
       }
       $("qPad").onclick=e=>{
         if(e.target.tagName!=="BUTTON")return;
-        const n=+e.target.textContent,{list}=checkQuick();
-        $("qNumbers").value=(list.includes(n)?list.filter(k=>k!==n):[...list,n]).sort().join(", ");
+        const n=+e.target.textContent;
+        $("qNumbers").value=Array.from({length:n-draftVolta.first+1},(_,k)=>draftVolta.first+k).join(", ");
         checkQuick();
       };
       $("qNumbers").oninput=checkQuick;
@@ -2525,10 +2560,11 @@ body.printing{margin:0;padding:0}
         if(score.signs[b])delete score.signs[b].end;
         score.signs.voltas=[...groups().filter(v=>v!==g),updated];
         $("quickVolta").close();choose("tap");say("Casilla "+p.label+" · "+$("qSpan").textContent);
-        if(next)beginQuick();
+        if(next)beginQuick(b+1);
       }
       $("qSave").onclick=()=>commitQuick(false);
       $("qNext").onclick=()=>commitQuick(true);
+      $("qBack").onclick=()=>$("quickVolta").close();
       $("qCancel").onclick=()=>{$("quickVolta").close();choose("tap")};
       $("quickVolta").oncancel=()=>choose("tap");
 
@@ -2672,6 +2708,9 @@ body.printing{margin:0;padding:0}
       }
       let repeatFrom=null;
       function stopPicking(){
+        rangeEnd=null;continuation=false;$("spanOK").hidden=true;
+        $("barPick").selectedIndex=bar;
+        pad.querySelectorAll(".spanBar").forEach(node=>node.classList.remove("spanBar"));
         voltaPick=false;
         placement=null;$("putMark").hidden=true;pad.querySelectorAll(".markPreview").forEach(el=>el.remove());
         repeatFrom=null;
@@ -2687,6 +2726,7 @@ body.printing{margin:0;padding:0}
       $("cancelRepeat").onclick=()=>choose("tap");
       function pickRepeatBar(i){
         if(i>=lengthWritten()){say("Elige un compás de la partitura escrita.");return}
+        if(voltaPick){highlightSpan(i);return}
         if(placement){previewMark(i);return}
         if(repeatFrom===null){
           repeatFrom=i;
@@ -2696,7 +2736,7 @@ body.printing{margin:0;padding:0}
           return;
         }
         if(i<repeatFrom){say("El final debe estar en el compás "+(repeatFrom+1)+" o después.");return}
-        if(voltaPick){quickRange(repeatFrom,i);return}
+
         for(const id of ["repeatA","repeatB"]){
           const field=$(id);
           field.replaceChildren(...Array.from({length:lengthWritten()},(_,k)=>new Option("Compás "+(k+1),k)));
