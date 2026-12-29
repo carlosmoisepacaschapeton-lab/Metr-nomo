@@ -2368,7 +2368,7 @@ body.printing{margin:0;padding:0}
         if(["sol","fa","do3","do4"].includes(v))setClef(changing,v);
         $("clefDialog").returnValue="";
       };
-      const startX=i=>i%(score.perLine||4)?12:i===0?88:64;
+      const startX=i=>i%(score.perLine||4)?12:i===0?(marks(i).start?134:88):64;
       const lengthWritten=()=>score.bars.length-(score.pending?1:0);
       $("clef").onchange=()=>edit(()=>setClef(lineOf(bar),$("clef").value));
       let alteration=1;
@@ -2493,7 +2493,7 @@ body.printing{margin:0;padding:0}
           for(let r=0;r<rows();r++)for(const d of [27,45])
             out+=`<circle cx="${x}" cy="${bottom(r)-d}" r="3.4"/>`;
         }
-        if(m.start){const x=startX(i)-6;out+=line(x,5)+line(x+6,1.6);dots(x+13)}
+        if(m.start){const x=i===0?110:startX(i)-6;out+=line(x,5)+line(x+6,1.6);dots(x+13)}
         if(m.end){out+=line(w-3,5)+line(w-10,1.6);dots(w-17)}
         if(m.double||m.finish)out+=line(w-9,1.5)+line(w-3,m.finish?5:1.5);
         if(m.first||m.second)out+=path(`M4 39V23H${w-3}${m.first?"V39":""}`,1.6)+`<text x="9" y="39" font-size="16" font-weight="bold">${m.first?1:2}.</text>`;
