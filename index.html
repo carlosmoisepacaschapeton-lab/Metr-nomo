@@ -487,8 +487,6 @@
         background:transparent;border:2px solid #bdf6ff;box-shadow:0 0 6px #52caff;
       }
       #markHint {display:block;text-align:center;margin:6px 0 10px}
-      #lights {width:100%;margin:0 0 8px;min-height:44px}
-      #lights[aria-pressed=true] {color:#9decff;border-color:#387992}
     </style>
     <main id="metro">
     <h2 id="heading"></h2>
@@ -592,7 +590,6 @@
         </div>
       </div>
       <small id="markHint" hidden>Toca un círculo para silenciar o reactivar ese golpe.</small>
-      <button id="lights" hidden aria-pressed="true"></button>
       <small>Pulsa la tarjeta blanca de cada tiempo para editarlo.</small>
     </section>
     <section>
@@ -1039,7 +1036,7 @@
       return `<svg viewBox="0 0 150 65">${out}</svg><small style="color:#111827">${P[k][0]}</small>`;
     }
 
-    let lightsOn = true, lit = null, frame = 0;
+    let lit = null, frame = 0;
     const mutedMarks = new Set(), visualBeats = [];
     // A tap can arrive after the beat was scheduled but before the sound starts.
     const pendingMarks = new Set();
@@ -1069,24 +1066,13 @@
       while (visualBeats.length && visualBeats[0].end <= now) visualBeats.shift();
       const v = visualBeats[0];
       let dot = null;
-      if (lightsOn && v && v.start <= now && v.div === s.div) {
+      if (v && v.start <= now && v.div === s.div) {
         const key = v.i+"-"+Math.floor((now-v.start)/v.step);
         dot = $("dot-"+key);
       }
       illuminate(dot);
       frame = requestAnimationFrame(lightClock);
     }
-    function lightButton() {
-      $("markHint").hidden = current !== 1;
-      $("lights").hidden = current !== 1;
-      $("lights").setAttribute("aria-pressed",String(lightsOn));
-      $("lights").textContent = lightsOn ? "Apagar luces" : "Encender luces";
-    }
-    $("lights").onclick = () => {
-      lightsOn = !lightsOn;
-      if (!lightsOn) illuminate(null);
-      lightButton();
-    };
     $("strip").addEventListener("click", event => {
       const dot = event.target.closest("[data-key]");
       if (!dot) return;
@@ -1097,7 +1083,7 @@
       updateMarks();
     });
     function render() {
-      lightButton();
+      $("markHint").hidden = current !== 1;
       syncTop();
       let m = meter();
       $("heading").textContent = current
