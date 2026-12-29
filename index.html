@@ -466,7 +466,19 @@
       max-width: 53vw;
     }
   </style>
-  <main id="metro">
+  <style>
+      .counts {display:flex;justify-content:space-evenly;margin-top:4px}
+      .counts button {padding:4px 0;flex:1;border:0;background:none;color:#c2d4e9;
+        font-size:13px;line-height:18px;min-height:44px;touch-action:manipulation}
+      .counts button::before {content:"";display:block;margin:0 auto 5px;
+        width:10px;height:10px;border-radius:50%;border:2px solid #7592b3}
+      .counts button[aria-pressed=false]::before {border-color:#50627b;border-style:dashed}
+      .counts button.lit::before {background:#60ddff;border-color:#bdf6ff;box-shadow:0 0 9px #52caff}
+      .counts button.lit {color:#9decff}
+      #lights {width:100%;margin:0 0 8px;min-height:44px}
+      #lights[aria-pressed=true] {color:#9decff;border-color:#387992}
+    </style>
+    <main id="metro">
     <h2 id="heading"></h2>
     <div class="top">
       <div>
@@ -566,6 +578,7 @@
           </select>
         </label>
       </div>
+      <button id="lights" hidden aria-pressed="true"></button>
       <small>Pulsa la tarjeta blanca de cada tiempo para editarlo.</small>
     </section>
     <section>
@@ -821,7 +834,7 @@
       bpm = 90,
       edit = 0,
       kind = 0;
-    const states = [0, 1].map(() => ({
+    const states = [0, 1].map((modeIndex) => ({
       n: 4,
       d: 4,
       bpm: 90,
@@ -830,7 +843,7 @@
       levels: [4, 4, 4, 4],
       seq: [0, 0, 0, 0],
       sounds: [perc[0], mel[0]],
-      vol: [85, 75, 45, 80],
+      vol: modeIndex ? [90, 100, 70, 75] : [85, 75, 45, 80],
       read: true,
     }));
     let s = states[0];
@@ -997,7 +1010,57 @@
           '<text x="75" y="13" text-anchor="middle" font-size="13">3</text>';
       return `<svg viewBox="0 0 150 65">${out}</svg><small style="color:#111827">${P[k][0]}</small>`;
     }
+
+    let lightsOn = true, lit = null, frame = 0;
+    const disabledLights = new Set(), visualBeats = [];
+    function countLights(i) {
+      const parts = {2:["y"],3:["la","li"],4:["e","y","a"],6:["ta","la","y","ta","li"]};
+      return '<div class="counts">' + [i+1,...parts[s.div]].map((word,j) => {
+        const key = i+"-"+j;
+        return `<button id="dot-${key}" data-key="${key}" aria-label="Luz del tiempo ${i+1}, parte ${j+1}" aria-pressed="${!disabledLights.has(key)}">${word}</button>`;
+      }).join("") + "</div>";
+    }
+    function illuminate(el) {
+      if (el === lit) return;
+      lit?.classList.remove("lit");
+      lit = el;
+      lit?.classList.add("lit");
+    }
+    function lightClock() {
+      if (!playing || current !== 1) return;
+      const output = ctx.getOutputTimestamp?.();
+      const now = output?.performanceTime ? output.contextTime + (performance.now()-output.performanceTime)/1000 : ctx.currentTime;
+      while (visualBeats.length && visualBeats[0].end <= now) visualBeats.shift();
+      const v = visualBeats[0];
+      let dot = null;
+      if (lightsOn && v && v.start <= now && v.div === s.div) {
+        const key = v.i+"-"+Math.floor((now-v.start)/v.step);
+        if (!disabledLights.has(key)) dot = $("dot-"+key);
+      }
+      illuminate(dot);
+      frame = requestAnimationFrame(lightClock);
+    }
+    function lightButton() {
+      $("lights").hidden = current !== 1;
+      $("lights").setAttribute("aria-pressed",String(lightsOn));
+      $("lights").textContent = lightsOn ? "Apagar luces" : "Encender luces";
+    }
+    $("lights").onclick = () => {
+      lightsOn = !lightsOn;
+      if (!lightsOn) illuminate(null);
+      lightButton();
+    };
+    $("strip").addEventListener("click", event => {
+      const dot = event.target.closest("[data-key]");
+      if (!dot) return;
+      const key = dot.dataset.key;
+      if (disabledLights.has(key)) disabledLights.delete(key);
+      else disabledLights.add(key);
+      dot.setAttribute("aria-pressed",String(!disabledLights.has(key)));
+      if (lit === dot) illuminate(null);
+    });
     function render() {
+      lightButton();
       syncTop();
       let m = meter();
       $("heading").textContent = current
@@ -1016,7 +1079,7 @@
       $("strip").innerHTML = s.levels
         .map(
           (l, i) =>
-            `<div class="cell"><button class="bars" onclick="accent(${i})" style="width:100%">${[4, 3, 2, 1].map((v) => `<i style="background:${l >= v ? "#60a5fa" : "#35465d"}"></i>`).join("")}${i + 1}</button><div class="paper" onclick="openGallery(2,${i})">${notation(s.seq[i] ?? -1)}</div><small>${i + 1} ${current ? { 2: "y", 3: "la li", 4: "e y a", 6: "ta la y ta li" }[s.div] : ""}</small></div>`,
+            `<div class="cell"><button class="bars" onclick="accent(${i})" style="width:100%">${[4, 3, 2, 1].map((v) => `<i style="background:${l >= v ? "#60a5fa" : "#35465d"}"></i>`).join("")}${i + 1}</button><div class="paper" onclick="openGallery(2,${i})">${notation(s.seq[i] ?? -1)}</div>${current ? countLights(i) : `<small>${i + 1}</small>`}</div>`,
         )
         .join("");
       $("strip").querySelectorAll(".cell .paper").forEach(card => card.hidden = !!s.span);
@@ -1061,6 +1124,7 @@
       }
     }
     function change() {
+      disabledLights.clear();
       let was = playing;
       stop();
       s.n = +$("num").value;
@@ -1076,6 +1140,7 @@
     }
     ["num", "den", "unit"].forEach((id) => ($(id).onchange = change));
     $("division").onchange = () => {
+      disabledLights.clear();
       s.div = +$("division").value;
       if (current === 1) render();
     };
@@ -1196,11 +1261,12 @@
     handle.onpointerup = handle.onpointercancel = () => (drag = null);
     $("minus").onclick = () => setB(s.bpm - 1);
     $("plus").onclick = () => setB(s.bpm + 1);
+    let compressor;
     async function audio() {
       if (!ctx) {
         ctx = new AudioContext();
         master = ctx.createGain();
-        let c = ctx.createDynamicsCompressor();
+        let c = compressor = ctx.createDynamicsCompressor();
         master.connect(c);
         c.connect(ctx.destination);
         [pg, sg, mg] = Array.from({ length: 3 }, () => {
@@ -1209,6 +1275,11 @@
           return g;
         });
       }
+      // Reserve headroom for coincident hits. Only limit peaks in subdivision.
+      const practice = current === 1;
+      compressor.threshold.value = practice ? -1 : -24;
+      compressor.knee.value = practice ? 0 : 30;
+      compressor.release.value = practice ? 0.06 : 0.25;
       await ctx.resume();
       vol();
     }
@@ -1464,6 +1535,9 @@
       const o = ctx.createBufferSource(),
         e = ctx.createGain();
       o.buffer = sample(n);
+      // Give the short click priority over sustained melodic voices.
+      if (g === mg) a *= perc.includes(n) ? 0.81 : 0.48;
+      if (g === pg) a *= 1.08;
       const end =
         t + Math.min(o.buffer.duration, l * (perc.includes(n) ? 1 : 0.89));
       e.gain.setValueAtTime(a, t);
@@ -1547,6 +1621,7 @@
           t = next,
           sec = 60 / s.bpm,
           k = s.span ?? s.seq[i];
+        if (current === 1) visualBeats.push({i, start:t, end:t+sec, div:s.div, step:sec/s.div});
         instrument(
           s.sounds[0],
           t,
@@ -1561,7 +1636,7 @@
               t + (j * sec) / s.div,
               0.04,
               sg,
-              0.4,
+              0.64,
             );
         if (s.read && k >= 0) {
           // Schedule only attacks in this beat, including notes crossing a beat boundary.
@@ -1626,6 +1701,7 @@
         $("playText").textContent = "■ DETENER";
         timer = setInterval(() => schedule(token), 20);
         schedule(token);
+        if (current === 1) lightClock();
       } catch (e) {
         $("msg").textContent = e.message;
       }
@@ -1634,6 +1710,9 @@
       gen++;
       playing = false;
       clearInterval(timer);
+      cancelAnimationFrame(frame);
+      visualBeats.length = 0;
+      illuminate(null);
       voices.forEach((o) => {
         try {
           o.stop();
