@@ -2386,7 +2386,7 @@ body.printing{margin:0;padding:0}
       function connect(slot){
         const r=slot.r,j=slot.j,n=score.bars[bar][r][j];
         if(typeof n?.v!=="number"){say("Toca una nota escrita.");return}
-        if(!anchor){anchor={i:bar,r,j,n};refresh();say("Toca la última nota. Dos dedos para mover la hoja.");return}
+        if(!anchor){anchor={i:bar,r,j,n};refresh();say("Desliza para avanzar y toca la última nota.");return}
         const a=anchor;
         if(a.n===n){anchor=null;refresh();say("Selección cancelada");return}
         if(a.r!==r||bar*ticks()+j<=a.i*ticks()+a.j){refresh();say("Elige dos notas en orden del mismo pentagrama.");return}
@@ -2528,7 +2528,7 @@ body.printing{margin:0;padding:0}
         $("guide").textContent=id==="pen"?"Elige la duración y dibuja la cabeza en la altura deseada.":id==="tap"?"Elige la duración y toca una línea o un espacio.":"Elige un silencio y toca el lugar donde va.";
         if(id==="move")$("guide").textContent="Arrastra la hoja o usa dos dedos para ampliar.";
         if(id==="eraseNote")$("guide").textContent="Toca la figura que quieres borrar.";
-        if(linking())$("guide").textContent="Toca los extremos. Mueve la hoja con dos dedos.";
+        if(linking())$("guide").textContent="Toca los extremos. Desliza un dedo para mover la hoja.";
         say($("guide").textContent);
         palette();
         if(score)refresh();
@@ -2656,11 +2656,8 @@ body.printing{margin:0;padding:0}
           gesture={...p,kind:"pinch"};
         }else{
           const dx=g.x-e.clientX,dy=g.y-e.clientY;
-          if(linking()&&!ordering&&!running){
-            if(Math.hypot(dx,dy)>14)g.kind="cancel";
-            return;
-          }
-          if(g.kind==="tap"&&Math.hypot(dx,dy)<7)return;
+          const threshold=linking()&&!ordering&&!running?12:7;
+          if(g.kind==="tap"&&Math.hypot(dx,dy)<threshold)return;
           pad.scrollBy(dx,dy);
           gesture={kind:"drag",x:e.clientX,y:e.clientY};
         }
