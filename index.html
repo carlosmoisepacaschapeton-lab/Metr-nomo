@@ -2386,30 +2386,45 @@ body.printing{margin:0;padding:0}
       function connect(slot){
         const r=slot.r,j=slot.j,n=score.bars[bar][r][j];
         if(typeof n?.v!=="number"){say("Toca una nota escrita.");return}
-        if(!anchor){anchor={i:bar,r,j,n};refresh();say("Toca la última nota. Repite el par para quitar la ligadura.");return}
-        const a=anchor;anchor=null;
+        if(!anchor){anchor={i:bar,r,j,n};refresh();say("Toca la última nota. Dos dedos para mover la hoja.");return}
+        const a=anchor;
+        if(a.n===n){anchor=null;refresh();say("Selección cancelada");return}
         if(a.r!==r||bar*ticks()+j<=a.i*ticks()+a.j){refresh();say("Elige dos notas en orden del mismo pentagrama.");return}
         if(tool==="tie"&&(a.i*ticks()+a.j+a.n.len!==bar*ticks()+j||pitch(a.n.v,r,a.i)!==pitch(n.v,r,bar))){
           refresh();say("Deben ser consecutivas y de la misma altura.");return
         }
-        remember();
+        anchor=null;remember();
         n.uid??=crypto.randomUUID();
         const remove=a.n[tool]===n.uid;
         if(remove)delete a.n[tool];else a.n[tool]=n.uid;
-        refresh();say(remove?"Ligadura eliminada":"Ligadura aplicada");
+        refresh();
+        const amount=score.bars.slice(a.i,bar+1).reduce((sum,tracks,k)=>sum+tracks[r].filter((v,t)=>typeof v?.v==="number"&&(k||t>=a.j)&&(a.i+k!==bar||t<=j)).length,0);
+        say(remove?"Ligadura eliminada":(tool==="tie"?"Prolongación":"Expresión")+" · "+amount+" notas · Compás "+(a.i+1)+(a.i===bar?"":"–"+(bar+1)));
+      }
+      // Project one curve per staff line into each measure's local coordinates.
+      const geometry=[];
+      function paintLinks(root,count){
+        const bars=root.querySelectorAll(".system > svg");
+        for(const {a,b,kind} of arcs){
+          const tie=kind==="tie",side=tie?(a.n.v>=4?-1:1):-1;
+          const y=bottom(a.r),base=tie?y-a.n.v*9+side*13:y-94;
+          const bend=base+side*(tie?14:20);
+          for(let row=lineOf(a.i);row<=lineOf(b.i);row++){
+            const first=Math.max(a.i,row*count),last=Math.min(b.i,(row+1)*count-1);
+            const start=first+(first===a.i?geometry[first](a.j,6):.16);
+            const end=last+(last===b.i?geometry[last](b.j,-6):.995);
+            for(let i=first;i<=last;i++){
+              const svg=bars[i],w=svg.viewBox.baseVal.width;
+              const x1=(start-i)*w,x2=(end-i)*w,mid=(x1+x2)/2;
+              svg.style.overflow="hidden";
+              svg.insertAdjacentHTML("beforeend",`<path pointer-events="none" data-arc="${kind}" d="M${x1} ${base} Q${mid} ${bend} ${x2} ${base} Q${mid} ${bend-side*5} ${x1} ${base}"/>`);
+            }
+          }
+        }
       }
       function curves(index,X,w,print){
+        geometry[index]=(j,offset)=>(X(j)+offset)/w;
         let out="";
-        for(const {a,b,kind} of arcs){
-          if(index<a.i||index>b.i)continue;
-          const tie=kind==="tie",y=bottom(a.r);
-          const x1=index===a.i?X(a.j)+6:startX(index)>12?55:0,x2=index===b.i?X(b.j)-6:w;
-          const side=tie?(a.n.v>=4?-1:1):-1;
-          const base=tie?y-a.n.v*9+side*13:y-96;
-          const bend=base+side*(tie?13:19);
-          const mid=(x1+x2)/2;
-          out+=`<path data-arc="${kind}" d="M${x1} ${base} Q${mid} ${bend} ${x2} ${base} Q${mid} ${bend-side*5} ${x1} ${base}"/>`;
-        }
         if(!print&&anchor?.i===index)out+=`<circle cx="${X(anchor.j)}" cy="${bottom(anchor.r)-anchor.n.v*9}" r="15" fill="none" stroke="#078ac6" stroke-width="3"/>`;
         return out;
       }
@@ -2463,7 +2478,7 @@ body.printing{margin:0;padding:0}
       $("perLine").onchange=()=>edit(()=>{score.perLine=+$("perLine").value;refresh();reveal()});
       function pages(root,print=false){
         const count=score.perLine===5?5:4,lines=rows()===2?4:7;
-        rebuildLinks();root.replaceChildren();
+        geometry.length=0;rebuildLinks();root.replaceChildren();
         let leaf,line;
         const slots=print?lengthWritten():Math.ceil(score.bars.length/(count*lines))*count*lines;
         for(let i=0;i<slots;i++){
@@ -2486,6 +2501,7 @@ body.printing{margin:0;padding:0}
             svg.classList.toggle("picked",i===source);
           }
         }
+        paintLinks(root,count);
       }
       const activeStaff=()=>pad.querySelector("svg.currentBar");
       function reveal(){
@@ -2512,7 +2528,7 @@ body.printing{margin:0;padding:0}
         $("guide").textContent=id==="pen"?"Elige la duración y dibuja la cabeza en la altura deseada.":id==="tap"?"Elige la duración y toca una línea o un espacio.":"Elige un silencio y toca el lugar donde va.";
         if(id==="move")$("guide").textContent="Arrastra la hoja o usa dos dedos para ampliar.";
         if(id==="eraseNote")$("guide").textContent="Toca la figura que quieres borrar.";
-        if(linking())$("guide").textContent="Toca la primera nota y luego la última.";
+        if(linking())$("guide").textContent="Toca los extremos. Mueve la hoja con dos dedos.";
         say($("guide").textContent);
         palette();
         if(score)refresh();
@@ -2640,6 +2656,10 @@ body.printing{margin:0;padding:0}
           gesture={...p,kind:"pinch"};
         }else{
           const dx=g.x-e.clientX,dy=g.y-e.clientY;
+          if(linking()&&!ordering&&!running){
+            if(Math.hypot(dx,dy)>14)g.kind="cancel";
+            return;
+          }
           if(g.kind==="tap"&&Math.hypot(dx,dy)<7)return;
           pad.scrollBy(dx,dy);
           gesture={kind:"drag",x:e.clientX,y:e.clientY};
@@ -2649,7 +2669,10 @@ body.printing{margin:0;padding:0}
         fingers.delete(e.pointerId);
         if(!gesture)return;
         e.stopImmediatePropagation();
-        if(gesture.kind==="tap"&&!running)place(e);
+        if(gesture.kind==="tap"&&!running){
+          if(linking()&&!ordering)place({clientX:gesture.x,clientY:gesture.y,isPrimary:e.isPrimary,button:0});
+          else place(e);
+        }
         const p=fingers.values().next().value;
         gesture=p?{...p,kind:"drag"}:null;
       },true);
@@ -2698,7 +2721,7 @@ body.printing{margin:0;padding:0}
         if(!target)return;
         const index=Number(target.dataset.bar??target.dataset.guide);
         const box=target.getBoundingClientRect();
-        if(!ordering&&type()===0&&startX(index)>12&&e.clientX-box.left<box.width*60/360){
+        if(!linking()&&!ordering&&type()===0&&startX(index)>12&&e.clientX-box.left<box.width*60/360){
           commitInk();pickClef(lineOf(index));return;
         }
         const direct=tool==="tap"||tool==="rest";
@@ -2720,7 +2743,7 @@ body.printing{margin:0;padding:0}
           }
           bar=index;source=null;refresh();say("Compás "+(bar+1)+" · Toca otro o pulsa Listo.");return;
         }
-        if(!guide&&box.width<155&&zoom<10){
+        if(!linking()&&!guide&&box.width<155&&zoom<10){
           bar=index;refresh();zoom=Math.min(10,zoom*230/activeStaff().getBoundingClientRect().width);
           sizePaper();reveal();if(!direct){say("Compás "+(index+1)+" ampliado. Toca para editar.");return}
         }
