@@ -881,6 +881,22 @@
       }
       extra.set(d, ids);
     }
+    const threeQuarters = P.findIndex(([title]) => title === "Hemiolia · Tres negras");
+    const isSpan = k => k === threeQuarters;
+    function spanFigure(k) {
+      const count = length(k) / D.q;
+      const split = s.n === 2;
+      const width = count * 28;
+      const caption = split ? "3 compases de 2/8" : "1 compás de " + s.n + "/8";
+      let notes = "";
+      for (let j = 0; j < count; j++) {
+        notes += `<g transform="translate(${11 + j * 28} 0)">
+          <ellipse data-note="${j}" cy="36" rx="5" ry="3.6" transform="rotate(-20 0 36)"/>
+          <path d="M4 36V9" stroke="black" stroke-width="1.8"/></g>`;
+      }
+      if (split) notes += '<path d="M28 4V44 M56 4V44" stroke="#222" stroke-width="1.5"/>';
+      return `<svg viewBox="0 0 ${width} 48">${notes}</svg><small style="color:#111827">Tres negras · ${caption}</small>`;
+    }
     function library() {
       const { b } = meter();
       if (b === 240) return [42, 43, 44, 45];
@@ -943,6 +959,7 @@
       $("pick" + i).title = n;
     }
     function notation(k) {
+      if (isSpan(k)) return spanFigure(k);
       if (P[k]?.[2]) return groupFigure(k);
       if (k < 0) return "<small>Pulso</small>";
       let a = P[k][1].split(" "),
@@ -995,13 +1012,25 @@
       $("read").checked = s.read;
       $("tempo").textContent = s.bpm + " BPM";
       $("bpmText").textContent = s.bpm + " BPM";
-      $("head").innerHTML = notation(s.seq[0] ?? -1);
+      $("head").innerHTML = notation(s.span ?? s.seq[0] ?? -1);
       $("strip").innerHTML = s.levels
         .map(
           (l, i) =>
             `<div class="cell"><button class="bars" onclick="accent(${i})" style="width:100%">${[4, 3, 2, 1].map((v) => `<i style="background:${l >= v ? "#60a5fa" : "#35465d"}"></i>`).join("")}${i + 1}</button><div class="paper" onclick="openGallery(2,${i})">${notation(s.seq[i] ?? -1)}</div><small>${i + 1} ${current ? { 2: "y", 3: "la li", 4: "e y a", 6: "ta la y ta li" }[s.div] : ""}</small></div>`,
         )
         .join("");
+      $("strip").querySelectorAll(".cell .paper").forEach(card => card.hidden = !!s.span);
+      let score = $("fullScore");
+      if (!score) {
+        score = document.createElement("button");
+        score.id = "fullScore";
+        score.className = "paper";
+        score.style.cssText = "width:100%;margin-top:6px";
+        score.onclick = () => openGallery(2,-1);
+        $("strip").parentElement.after(score);
+      }
+      score.hidden = !s.span;
+      if (s.span) score.innerHTML = notation(s.span);
       [0, 1].forEach(showVoice);
       $("vols").innerHTML = ["General", "Pulso", "Subdivisión", "Patrón"]
         .map(
@@ -1039,6 +1068,7 @@
       s.unit = +$("unit").value;
       let m = meter();
       s.levels = Array(m.count).fill(4);
+      s.span = null;
       s.seq = Array(m.count).fill(library()[0] ?? -1);
       s.div = m.b === 720 ? 3 : 2;
       render();
@@ -1084,6 +1114,9 @@
     function gallery() {
       let q = $("search").value.toLowerCase();
       let a = kind === 2 ? library() : kind === 0 ? perc : mel;
+      if (kind === 2 && s.d === 8 && (s.n === 6 || s.n === 2)) {
+        a.unshift(threeQuarters);
+      }
       $("items").replaceChildren(
         ...a
           .filter((k) => (kind === 2 ? P[k][0] : k).toLowerCase().includes(q))
@@ -1092,11 +1125,19 @@
             if (kind === 2) {
               b.className = "paper";
               b.innerHTML = notation(k);
+              if (isSpan(k)) b.style.gridColumn = "1 / -1";
             } else b.textContent = k;
             b.onclick = () => {
               if (kind === 2) {
-                if (edit < 0) s.seq.fill(k);
-                else s.seq[edit] = k;
+                const restart = playing && (s.span || isSpan(k));
+                if (restart) stop();
+                if (isSpan(k)) s.span = k;
+                else {
+                  s.span = null;
+                  if (edit < 0) s.seq.fill(k);
+                  else s.seq[edit] = k;
+                }
+                if (restart) play();
               } else {
                 s.sounds[kind] = k;
                 if (!playing)
@@ -1505,7 +1546,7 @@
         let i = beat % m.count,
           t = next,
           sec = 60 / s.bpm,
-          k = s.seq[i];
+          k = s.span ?? s.seq[i];
         instrument(
           s.sounds[0],
           t,
@@ -1523,8 +1564,13 @@
               0.4,
             );
         if (s.read && k >= 0) {
-          let pos = 0;
+          // Schedule only attacks in this beat, including notes crossing a beat boundary.
+          let pos = isSpan(k) ? -((beat * m.b) % length(k)) : 0;
           P[k][1].split(" ").forEach((n, j) => {
+            if (pos < 0 || pos >= m.b) {
+              pos += dur(n);
+              return;
+            }
             let nt = t + (pos * sec) / m.b;
             if (!n.startsWith("r"))
               instrument(s.sounds[1], nt, (dur(n) * sec) / m.b, mg, 0.8);
@@ -1535,6 +1581,7 @@
                   .querySelectorAll(".hit")
                   .forEach((x) => x.classList.remove("hit"));
                 $("head").innerHTML = notation(k);
+                if (isSpan(k)) $("fullScore").querySelector(`[data-note="${j}"]`)?.classList.add("hit");
                 $("head")
                   .querySelectorAll(`[data-note="${j}"]`)
                   .forEach((x) => x.classList.add("hit"));
