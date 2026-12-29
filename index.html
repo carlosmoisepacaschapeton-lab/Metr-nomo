@@ -757,7 +757,8 @@
  #reading .paperTop button{background:none;color:#152e49;border:none;font-size:18px;padding:0;min-height:32px;flex:0 0 32px}
  #reading #scale{font-size:12px;flex-basis:44px}
  #reading #staff{flex:1;overflow:auto;touch-action:none;overscroll-behavior:contain;position:relative;min-height:0;background:white}
- #scorePaper{width:max-content;min-width:100%;min-height:100%;display:flex;align-items:center;justify-content:center}
+ #scorePaper svg.currentBar{box-shadow:inset 3px 0 #149cd9}
+ #scorePaper{flex-direction:column;align-items:flex-start!important;overflow-anchor:none;width:max-content;min-width:100%;min-height:100%;display:flex;align-items:center;justify-content:center}
  #reading #staff svg{flex-shrink:0}
  #reading #barPick{background:white;color:#152e49;max-width:105px;min-height:30px;border:1px solid #cbd6e5}
  #reading #statusRow{padding:4px 7px;font-size:11px;background:#eff4fa;color:#22364c;display:flex;justify-content:space-between;gap:5px}
@@ -2300,8 +2301,8 @@
         const space=Math.max(260/starts.length,print?62:64);
         const w=100+starts.length*space;
         const X=j=>88+(starts.indexOf(j)+.5)*space;
-        if(!print){columns=starts;width=w}
-        let out="";
+        if(!print&&index===bar){columns=starts;width=w}
+        let out=print?"":`<text x="14" y="18" font-size="15" font-weight="bold" fill="${index===bar?"#0876ba":"#506784"}">C. ${index+1}</text>`;
         if(!print)for(let k=0;k<starts.length;k++){
           const j=starts[k];
           out+=`<rect data-column="${j}" x="${88+k*space+1}" width="${space-2}" y="6" height="${height()-12}" rx="6" fill="${k%2?"#eff5fa":"#fff"}"/><text x="${X(j)}" y="17" fill="#516783" font-size="12" text-anchor="middle">${j%64===0?1+j/64:"·"}</text>`;
@@ -2326,10 +2327,15 @@
         const top=type()===1?68:52,end=bottom(rows()-1)-(type()===1?16:0);
         out+=path(`M16 ${top}V${end}M${w-11} ${top}V${end}`);
         if(index===score.bars.length-1)out+=path(`M${w-5} ${top}V${end}`,4);
-        return `<svg viewBox="0 0 ${w} ${height()}" style="width:${print?100:w/3.6}%;color:#101726;fill:#101726" xmlns="http://www.w3.org/2000/svg">${out}<g id="inkLayer${print?index:""}"></g></svg>`;
+        return `<svg viewBox="0 0 ${w} ${height()}" style="width:${print?100:w/3.6}%;color:#101726;fill:#101726" xmlns="http://www.w3.org/2000/svg">${out}<g id="inkLayer${print?"print"+index:index===bar?"":"other"+index}"></g></svg>`;
+      }
+      const activeStaff=()=>pad.querySelector("svg.currentBar");
+      function reveal(){
+        const b=activeStaff().getBoundingClientRect(),v=pad.getBoundingClientRect();
+        if(b.top<v.top||b.bottom>v.bottom)pad.scrollTop+=b.top-v.top-Math.max(0,(v.height-b.height)/2);
       }
       function refresh(){
-        $("scorePaper").innerHTML=drawBar(bar);
+        $("scorePaper").innerHTML=score.bars.map((_,i)=>drawBar(i).replace("<svg ",`<svg data-bar="${i}" class="${bar===i?"currentBar":""}" `)).join("");
         sizePaper();ranges();
         const n=score.bars[bar].flat().reduce((a,v)=>a+(v?.len||0),0);
         $("filled").textContent=n===ticks()*rows()?"✓ Completo":Math.round(n*1000/(ticks()*rows()))/10+" % escrito";
@@ -2355,7 +2361,7 @@
         score=drafts.get(key());
         $("scoreName").value=score.title;
         $("scoreTempo").value=score.tempo;
-        palette();pad.scrollLeft=0;
+        palette();pad.scrollTop=0;pad.scrollLeft=0;
         say(type()===0?"La primera línea inferior es Mi4.":"Elige una posición para empezar.");
         refresh();
       }
@@ -2412,15 +2418,15 @@
       let zoom=1,gesture=null;
       const fingers=new Map();
       function sizePaper(){
-        const svg=pad.querySelector("svg");
-        if(!svg)return;
-        const factor=Math.max(.65,pad.clientWidth/360)*zoom;
-        svg.style.width=width*factor+"px";
-        svg.style.height=height()*factor+"px";
+        const factor=Math.min(1.45,Math.max(.6,pad.clientWidth/360))*zoom;
+        for(const svg of pad.querySelectorAll("svg")){
+          svg.style.width=svg.viewBox.baseVal.width*factor+"px";
+          svg.style.height=height()*factor+"px";
+        }
         $("scale").textContent=Math.round(zoom*100)+"%";
       }
       function zoomAt(value,x,y){
-        const svg=pad.querySelector("svg"),rect=svg.getBoundingClientRect();
+        const svg=document.elementFromPoint(x,y)?.closest("#scorePaper svg")||activeStaff(),rect=svg.getBoundingClientRect();
         const u=(x-rect.left)/rect.width,v=(y-rect.top)/rect.height;
         zoom=Math.min(3,Math.max(.5,value));
         sizePaper();
@@ -2494,7 +2500,7 @@
         for(const label of $("playOptions").querySelectorAll("label"))label.hidden=$("scope").value!=="range";
       }
       function jump(i){
-        edit(()=>{bar=i;selected=null;refresh();pad.scrollLeft=0;say("Compás "+(bar+1))});
+        edit(()=>{bar=i;selected=null;refresh();reveal();pad.scrollLeft=0;say("Compás "+(bar+1))});
       }
       $("barPick").onchange=()=>jump($("barPick").selectedIndex);
       $("scope").onchange=()=>edit(()=>{
@@ -2515,13 +2521,17 @@
       $("rewind").onclick=()=>jump(selection()[0]);
       $("books").onclick=()=>edit(()=>{$("fileMsg").textContent="";$("book").showModal()});
       function point(e){
-        const box=pad.querySelector("svg").getBoundingClientRect();
+        const box=activeStaff().getBoundingClientRect();
         return {x:(e.clientX-box.left)*width/box.width,y:(e.clientY-box.top)*height()/box.height};
       }
       function place(e){
         if(!e.isPrimary||e.button!==0||running)return;
+        const target=document.elementFromPoint(e.clientX,e.clientY)?.closest("#scorePaper svg");
+        if(!target)return;
+        const index=Number(target.dataset.bar);
+        if(index!==bar){commitInk();bar=index;selected=null;refresh();say("Compás "+(bar+1))}
         const p=point(e);
-        if(p.x<88||p.x>=width)return;
+        if(p.y<21||p.x<88||p.x>=width)return;
         if(p.x>=width-22&&lastSlot)commitInk();
         const slot={j:columns[Math.min(columns.length-1,Math.floor((p.x-88)*columns.length/(width-100)))],r:rows()===2&&p.y>166?1:0};
         if(tool==="eraseNote"){
@@ -2557,16 +2567,16 @@
       for(const id of ["pen","tap","rest","move","eraseNote"])$(id).onclick=()=>edit(()=>choose(id));
       $("scoreType").onchange=$("scoreMeter").onchange=resetEditor;
       $("newBar").onclick=()=>edit(()=>{
-        remember();bar=score.bars.push(blank())-1;pad.scrollLeft=0;selected=null;refresh();say("Nuevo compás");
+        remember();bar=score.bars.push(blank())-1;pad.scrollLeft=0;selected=null;refresh();reveal();say("Nuevo compás");
       });
       for(const id of ["prevBar","nextBar"])$(id).onclick=()=>edit(()=>{
-        bar+=id==="prevBar"?-1:1;pad.scrollLeft=0;selected=null;refresh();say("");
+        bar+=id==="prevBar"?-1:1;pad.scrollLeft=0;selected=null;refresh();reveal();say("");
       });
       function restore(from,to){
         if(!from.length)return;
         to.push([bar,JSON.stringify(score.bars)]);
         const [i,b]=from.pop();
-        bar=i;score.bars=JSON.parse(b);selected=null;refresh();
+        bar=i;score.bars=JSON.parse(b);selected=null;refresh();reveal();
         say(from===undo?"Cambio deshecho":"Cambio rehecho");
       }
       $("undoNote").onclick=()=>edit(()=>restore(undo,redo));
@@ -2620,12 +2630,12 @@
             if(k>=total){halt();say("Fin del ejercicio");return}
             if(k>=0){
               const i=first+Math.floor(k/ticks()),j=k%ticks();
-              if(i!==bar||last<0){bar=i;pad.scrollLeft=0;refresh()}
+              if(i!==bar||last<0){bar=i;pad.scrollLeft=0;refresh();reveal()}
               const col=columns.findLastIndex(start=>start<=j);
               if(last!==i*ticks()+columns[col]){
                 last=i*ticks()+columns[col];
                 pad.querySelector(".cursor")?.classList.remove("cursor");
-                const el=pad.querySelectorAll("[data-column]")[col];
+                const el=activeStaff().querySelectorAll("[data-column]")[col];
                 el.classList.add("cursor");
                 const box=el.getBoundingClientRect(),view=pad.getBoundingClientRect();
                 if(box.right>view.right||box.left<view.left)pad.scrollLeft+=box.left-view.left;
