@@ -726,38 +726,115 @@
  #printScore p{text-align:center}
 }
 </style>
+<style>
+@media screen{
+ body:has(#reading:not([hidden])){overflow:hidden}
+ body:has(#reading:not([hidden])) header{display:none}
+ #reading{position:fixed;inset:0;display:flex;flex-direction:column;max-width:none;background:#0a1321;padding:5px 6px max(5px,env(safe-area-inset-bottom));height:100dvh;gap:5px;overflow:auto}
+ #reading [hidden]{display:none!important}
+ #reading .line{margin:0;gap:4px;flex-shrink:0}
+ #reading button,#reading select,#reading input{min-height:38px;padding:5px;font-size:13px}
+ #reading button:disabled{opacity:.42}
+ #reading .icons button{background:none;border-color:transparent;color:#cbdbee;font-size:21px}
+ #reading .icons #scoreMeter{flex:0 0 54px;padding:2px}
+ #reading .icons button{padding:2px}
+ #reading .icons #books{font-size:13px;flex:2;background:#192e48;border-color:#354e6e}
+ #reading .icons #newBar{background:#223d59;color:#94d6ff;font-size:14px;flex:2}
+ #reading #types button{font-size:12px;min-height:33px}
+ #work{display:flex;flex:1;min-height:180px;gap:5px}
+ #reading aside{width:82px;overflow-y:auto;scrollbar-width:thin;flex:none}
+ #tools,#reading #values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+ #reading aside button{font-size:11px;min-height:40px;padding:0;line-height:1.1}
+ #reading aside button svg{height:21px;width:100%;margin:0 auto 2px;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;fill:none;pointer-events:none}
+ #reading #values{margin-top:7px;border-top:1px solid #34506b;padding-top:6px}
+ #reading #values svg{height:40px;stroke:none;fill:currentColor}
+ #reading #values button{background:#101f30}
+ #reading #values button[aria-pressed=true]{background:#153e5b;color:#81d8ff;border-color:#70d4ff}
+ #reading #eraseNote[aria-pressed=true]{background:#ff9b93}
+ #reading #dotted{font-size:10px;margin:0}
+ #page{min-width:0;display:flex;flex:1;flex-direction:column;background:white;border-radius:9px;overflow:hidden}
+ #reading .paperTop{padding:4px 7px;align-items:center}
+ #reading .paperTop button{background:none;color:#152e49;border:none;font-size:18px;padding:0;min-height:32px;flex:0 0 32px}
+ #reading #scale{font-size:12px;flex-basis:44px}
+ #reading #staff{flex:1;overflow:auto;touch-action:none;overscroll-behavior:contain;position:relative;min-height:0;background:white}
+ #scorePaper{width:max-content;min-width:100%;min-height:100%;display:flex;align-items:center;justify-content:center}
+ #reading #staff svg{flex-shrink:0}
+ #reading #barPick{background:white;color:#152e49;max-width:105px;min-height:30px;border:1px solid #cbd6e5}
+ #reading #statusRow{padding:4px 7px;font-size:11px;background:#eff4fa;color:#22364c;display:flex;justify-content:space-between;gap:5px}
+ #reading #durationName{color:#234c6a;font-size:11px}
+ #reading #result{font-size:12px;line-height:15px;min-height:30px;display:block}
+ #reading #playOptions select{flex:1;font-size:12px}
+ #reading #playOptions label{display:flex;align-items:center;gap:3px}
+ #reading .transport button{min-height:41px}
+ #reading #listen{flex:2;white-space:nowrap}
+ #reading #scoreTempo{width:54px;font-size:16px}
+ #reading #book{background:#101c2e;color:white;border:1px solid #3c5b78;width:min(95vw,460px);max-height:90dvh;overflow:auto}
+ #reading #book::backdrop{background:#050f1bdd}
+ #reading #book .line{margin:10px 0}
+ #reading #book .line input{width:100%}
+ #reading #book h3{margin:0}
+ #reading #legend{max-height:none}
+ @media(max-height:510px){
+ #reading{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:40px minmax(148px,1fr) 44px;gap:3px}
+ #reading #work{grid-column:1/-1;min-height:0}
+ #reading #result{position:absolute;top:46px;left:100px;pointer-events:none;display:none}
+ #reading #types button{font-size:11px}
+ }
+}
+</style>
 <main id="reading" hidden>
-  <div class="row"><strong>Lectura musical</strong><small>Beta</small></div>
-
-  <div class="line" id="types"></div>
-  <div class="line"><label for="scoreMeter">Compás</label>
-    <select hidden id="scoreType" aria-label="Tipo de escritura"><option>Melodía</option><option>Ritmo</option><option>Piano</option><option>Percusión</option></select>
-    <select id="scoreMeter" aria-label="Compás"><option>2/4</option><option>3/4</option><option>4/4</option></select>
-    <button id="newBar">＋ Compás</button>
+ <div class="line icons">
+  <button aria-label="Volver al metrónomo" onclick="mode(0)">‹</button>
+  <button id="books">Partituras</button>
+  <button id="undoNote" aria-label="Deshacer">↶</button>
+  <button id="redoNote" aria-label="Rehacer">↷</button>
+  <select hidden id="scoreType"><option>Melodía</option><option>Ritmo</option><option>Piano</option><option>Percusión</option></select>
+  <select id="scoreMeter" aria-label="Compás"><option>2/4</option><option>3/4</option><option>4/4</option></select>
+  <button id="newBar">+ Compás</button>
+ </div>
+ <div class="line" id="types"></div>
+ <div id="work">
+  <aside>
+    <div id="tools">
+      <button id="tap"><svg viewBox="0 0 24 24"><path d="M5 3l15 10-7 1-4 7z"/></svg>Tocar</button>
+      <button id="pen"><svg viewBox="0 0 24 24"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg>Lápiz</button>
+      <button id="eraseNote"><svg viewBox="0 0 24 24"><path d="M3 14L14 3l7 7-11 11H8zM8 9l7 7M9 21h12"/></svg>Borrar</button>
+      <button id="move"><svg viewBox="0 0 24 24"><path d="M2 12h20M12 2v20M9 5l3-3 3 3M5 9l-3 3 3 3M19 9l3 3-3 3M9 19l3 3 3-3"/></svg>Mover</button>
+      <button id="rest">Silencio</button><button id="dotted" aria-pressed="false">•<br>Puntillo</button>
+    </div>
+    <div id="values"></div>
+  </aside>
+  <div id="page">
+   <div class="paperTop">
+    <select id="barPick" aria-label="Ir al compás"></select>
+    <button id="smaller" aria-label="Alejar">−</button><button id="scale" aria-label="Restablecer tamaño">100%</button><button id="larger" aria-label="Acercar">+</button>
+   </div>
+   <div id="staff"><div id="scorePaper"></div></div>
+   <div id="statusRow"><strong id="durationName"></strong><span id="filled"></span></div>
   </div>
-  <div class="line"><button id="pen">✎ Dibujar</button><button id="tap">Tocar</button><button id="rest">Silencio</button></div>
-  <div id="values"></div>
-  <div class="line"><strong id="durationName"></strong><button id="dotted" aria-pressed="false">• Puntillo</button></div>
-  <small class="tip" id="guide"></small>
-  <div class="sheet">
-    <div class="paperTop"><span id="barNo"></span><span id="filled"></span></div>
-    <div id="staff"></div>
-    <div id="pan" hidden><button id="backward" aria-label="Desplazar a la izquierda">‹</button><input id="position" type="range" min="0" aria-label="Desplazar partitura"><button id="forward" aria-label="Desplazar a la derecha">›</button></div>
-  </div>
-  <div class="line tools"><button id="prevBar" aria-label="Compás anterior">‹</button><button id="undoNote">Deshacer</button><button id="eraseNote">Borrar</button><button id="nextBar" aria-label="Compás siguiente">›</button></div>
-  <output id="result"></output>
-  <div id="legend"></div>
-  <div class="line">
-    <label>BPM <input type="number" min="30" max="240" value="80" id="scoreTempo" style="width:66px"></label>
-    <button id="clickTrack">Pulso</button><button id="listen" class="primary">▶︎ Escuchar</button>
-  </div>
-  <details id="book"><summary>Mis partituras</summary>
+ </div>
+ <output id="result"></output>
+ <div id="playOptions" class="line">
+    <select id="scope" aria-label="Reproducir"><option value="all">Toda la obra</option><option value="one">Este compás</option><option value="range">Tramo</option></select>
+    <label hidden>Desde<select id="fromBar"></select></label>
+    <label hidden>Hasta<select id="toBar"></select></label>
+    <button id="clickTrack">Pulso</button>
+ </div>
+ <div class="line transport">
+   <button id="rewind" aria-label="Volver al inicio de la selección">|◀︎</button>
+   <button id="prevBar" aria-label="Compás anterior">‹</button>
+   <button id="listen" class="primary">▶︎ Escuchar</button>
+   <button id="nextBar" aria-label="Compás siguiente">›</button>
+   <label>BPM <input type="number" min="30" max="240" value="80" id="scoreTempo"></label>
+ </div>
+ <dialog id="book">
+  <div class="line"><h3>Mis partituras</h3><button onclick="this.closest('dialog').close()">Cerrar</button></div>
     <div class="line"><input id="scoreName" maxlength="70" placeholder="Nombre del ejercicio" aria-label="Nombre del ejercicio"></div>
     <div class="line"><button id="saveScore">Guardar</button><button id="pdfScore">Imprimir / PDF</button></div>
     <div class="line"><select id="saved" aria-label="Partituras guardadas"></select><button id="loadScore">Abrir</button></div>
     <small>Se guardan en este navegador. Para conservar otra versión, cambia el nombre antes de guardar.</small>
-  </details>
-  <small class="tip">Elige una figura antes de dibujar o tocar. Cada pentagrama del piano se edita por separado. Los tiempos vacíos se leen como silencios.</small>
+  <div id="legend"></div><small id="guide"></small><output id="fileMsg"></output></dialog>
+
 </main>
 <div id="printScore"></div>
 <main id="tuner" hidden>
@@ -2139,7 +2216,7 @@
       const drumsByStep = ["Charles de pedal","Bombo","Tom grave","Tarola","Tom medio","Tom agudo","Platillo ride","Charles abierto","Platillo crash","Charles cerrado"];
       const drafts = new Map();
       const storageKey = "ritmolab.scores.1";
-      let score, bar=0, tool="pen", selected=null, undo=[], click=true, running=false;
+      let score, bar=0, tool="pen", selected=null, undo=[], redo=[], click=true, running=false;
       let strokes=[], pointer=null, waitInk, lastSlot, playback=0, animation;
       const type=()=>$("scoreType").selectedIndex;
       const beats=()=>Number($("scoreMeter").value[0]);
@@ -2191,7 +2268,7 @@
           b.setAttribute("aria-label",(rest?"Silencio de ":"")+label);
           b.setAttribute("aria-pressed",f===figure);
           b.innerHTML=`<svg viewBox="-34 -62 78 119" aria-hidden="true">${symbol(f,rest,0,rest?0:36)}</svg>`;
-          b.onclick=()=>edit(()=>{figure=f;palette();refresh();say(duration()>ticks()?"Esta duración no cabe en el compás. Elige otro compás o figura.":"")});
+          b.onclick=()=>edit(()=>{figure=f;if(tool==="move"||tool==="eraseNote")choose("tap");palette();refresh();say(duration()>ticks()?"Esta duración no cabe en el compás. Elige otro compás o figura.":"")});
           return b;
         }));
         $("durationName").textContent=(rest?"Silencio de ":"")+values[figure]+" · 1/"+(2**figure)+(dot?" •":"");
@@ -2205,7 +2282,7 @@
         $("types").append(button);
       });
       $("dotted").onclick=()=>edit(()=>{dot=!dot;palette();refresh();say(duration()>ticks()?"La figura con puntillo supera el compás.":"")});
-      const say=text=>$("result").textContent=text;
+      const say=text=>{$("result").textContent=text;if($("book").open)$("fileMsg").textContent=text};
       const path=(d,w=1.3)=>`<path d="${d}" stroke="currentColor" stroke-width="${w}" fill="none"/>`;
       const glyph=(code,x,y,scale=.072)=>`<path transform="translate(${x} ${y}) scale(${scale} ${-scale})" d="${glyphs[code]}"/>`;
       function pitch(step,r){
@@ -2251,32 +2328,29 @@
         if(index===score.bars.length-1)out+=path(`M${w-5} ${top}V${end}`,4);
         return `<svg viewBox="0 0 ${w} ${height()}" style="width:${print?100:w/3.6}%;color:#101726;fill:#101726" xmlns="http://www.w3.org/2000/svg">${out}<g id="inkLayer${print?index:""}"></g></svg>`;
       }
-      function panState(){
-        const max=pad.scrollWidth-pad.clientWidth;
-        $("pan").hidden=max<2;
-        $("position").max=max;$("position").value=pad.scrollLeft;
-      }
       function refresh(){
-        $("staff").innerHTML=drawBar(bar);
-        $("barNo").textContent="Compás "+(bar+1)+" / "+score.bars.length;
-        panState();
+        $("scorePaper").innerHTML=drawBar(bar);
+        sizePaper();ranges();
         const n=score.bars[bar].flat().reduce((a,v)=>a+(v?.len||0),0);
         $("filled").textContent=n===ticks()*rows()?"✓ Completo":Math.round(n*1000/(ticks()*rows()))/10+" % escrito";
         $("prevBar").disabled=bar===0;
         $("nextBar").disabled=bar===score.bars.length-1;
         $("undoNote").disabled=!undo.length;
-        $("eraseNote").disabled=!selected;
+        $("eraseNote").disabled=false;
         $("legend").textContent=type()===3?"Mapa de batería · De abajo arriba\n"+drumsByStep.map((n,i)=>(i===9?"Sobre el pentagrama":(i%2?"Espacio ":"Línea ")+(Math.floor(i/2)+1))+" · "+n).join("\n"):"";
       }
       function choose(id){
         tool=id;
-        for(const k of ["pen","tap","rest"])$(k).setAttribute("aria-pressed",k===id);
+        for(const k of ["pen","tap","rest","move","eraseNote"])$(k).setAttribute("aria-pressed",k===id);
         $("guide").textContent=id==="pen"?"Elige la duración y dibuja la cabeza en la altura deseada.":id==="tap"?"Elige la duración y toca una línea o un espacio.":"Elige un silencio y toca el lugar donde va.";
+        if(id==="move")$("guide").textContent="Arrastra la hoja o usa dos dedos para ampliar.";
+        if(id==="eraseNote")$("guide").textContent="Toca la figura que quieres borrar.";
+        say($("guide").textContent);
         palette();
         if(score)refresh();
       }
       function resetEditor(){
-        halt();cancelInk();bar=0;selected=null;undo=[];
+        halt();cancelInk();bar=0;selected=null;undo=[];redo=[];$("scope").value="all";
         if(!drafts.has(key()))drafts.set(key(),{bars:[blank()],title:"",tempo:80});
         score=drafts.get(key());
         $("scoreName").value=score.title;
@@ -2286,7 +2360,7 @@
         refresh();
       }
       function remember(){
-        undo.push([bar,JSON.stringify(score.bars)]);
+        redo=[];undo.push([bar,JSON.stringify(score.bars)]);
         if(undo.length>60)undo.shift();
       }
       function put(slot,step){
@@ -2335,21 +2409,128 @@
         put(slot,step);
       }
       const pad=$("staff");
-      pad.onscroll=panState;
-      window.addEventListener("resize",panState);
-      $("position").oninput=()=>pad.scrollLeft=+$("position").value;
-      $("backward").onclick=()=>pad.scrollLeft-=pad.clientWidth*.7;
-      $("forward").onclick=()=>pad.scrollLeft+=pad.clientWidth*.7;
+      let zoom=1,gesture=null;
+      const fingers=new Map();
+      function sizePaper(){
+        const svg=pad.querySelector("svg");
+        if(!svg)return;
+        const factor=Math.max(.65,pad.clientWidth/360)*zoom;
+        svg.style.width=width*factor+"px";
+        svg.style.height=height()*factor+"px";
+        $("scale").textContent=Math.round(zoom*100)+"%";
+      }
+      function zoomAt(value,x,y){
+        const svg=pad.querySelector("svg"),rect=svg.getBoundingClientRect();
+        const u=(x-rect.left)/rect.width,v=(y-rect.top)/rect.height;
+        zoom=Math.min(3,Math.max(.5,value));
+        sizePaper();
+        const now=svg.getBoundingClientRect();
+        pad.scrollLeft+=now.left+u*now.width-x;
+        pad.scrollTop+=now.top+v*now.height-y;
+      }
+      function adjustZoom(value){
+        const b=pad.getBoundingClientRect();
+        zoomAt(value,b.left+b.width/2,b.top+b.height/2);
+      }
+      $("smaller").onclick=()=>adjustZoom(zoom-.25);
+      $("larger").onclick=()=>adjustZoom(zoom+.25);
+      $("scale").onclick=()=>adjustZoom(1);
+      new ResizeObserver(sizePaper).observe(pad);
+      function pair(){
+        const [a,b]=Array.from(fingers.values());
+        return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+      }
+      function clearTouch(){
+        fingers.clear();gesture=null;
+      }
+      pad.addEventListener("pointerdown",e=>{
+        if(e.button!==0)return;
+        pad.setPointerCapture(e.pointerId);
+        fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        if(fingers.size>=2){
+          cancelInk();gesture={...pair(),kind:"pinch"};
+        }else if(tool!=="pen"||running){
+          gesture={kind:tool==="move"||running?"drag":"tap",x:e.clientX,y:e.clientY};
+        }else return;
+        e.stopImmediatePropagation();
+      },true);
+      pad.addEventListener("pointermove",e=>{
+        if(!gesture||!fingers.has(e.pointerId))return;
+        e.stopImmediatePropagation();
+        fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        const g=gesture;
+        if(g.kind==="pinch"&&fingers.size>=2){
+          const p=pair();
+          zoomAt(zoom*p.d/g.d,g.x,g.y);
+          pad.scrollBy(g.x-p.x,g.y-p.y);
+          gesture={...p,kind:"pinch"};
+        }else{
+          const dx=g.x-e.clientX,dy=g.y-e.clientY;
+          if(g.kind==="tap"&&Math.hypot(dx,dy)<7)return;
+          pad.scrollBy(dx,dy);
+          gesture={kind:"drag",x:e.clientX,y:e.clientY};
+        }
+      },true);
+      pad.addEventListener("pointerup",e=>{
+        fingers.delete(e.pointerId);
+        if(!gesture)return;
+        e.stopImmediatePropagation();
+        if(gesture.kind==="tap"&&!running)place(e);
+        const p=fingers.values().next().value;
+        gesture=p?{...p,kind:"drag"}:null;
+      },true);
+      pad.addEventListener("pointercancel",clearTouch);
+      function ranges(){
+        const count=score.bars.length;
+        for(const id of ["barPick","fromBar","toBar"]){
+          const field=$(id);
+          if(field.length===count)continue;
+          const old=field.selectedIndex;
+          field.replaceChildren(...score.bars.map((_,i)=>new Option((id==="barPick"?"Compás ":"")+(i+1),i)));
+          field.selectedIndex=id==="toBar"&&old<0?count-1:Math.max(0,Math.min(old,count-1));
+        }
+        $("barPick").selectedIndex=bar;
+        $("redoNote").disabled=!redo.length;
+        for(const label of $("playOptions").querySelectorAll("label"))label.hidden=$("scope").value!=="range";
+      }
+      function jump(i){
+        edit(()=>{bar=i;selected=null;refresh();pad.scrollLeft=0;say("Compás "+(bar+1))});
+      }
+      $("barPick").onchange=()=>jump($("barPick").selectedIndex);
+      $("scope").onchange=()=>edit(()=>{
+        $("fromBar").selectedIndex=0;
+        $("toBar").selectedIndex=score.bars.length-1;
+        ranges();
+      });
+      for(const id of ["fromBar","toBar"])$(id).onchange=()=>edit(()=>{
+        if($("fromBar").selectedIndex>$("toBar").selectedIndex){
+          $(id==="fromBar"?"toBar":"fromBar").selectedIndex=$(id).selectedIndex;
+        }
+      });
+      function selection(){
+        if($("scope").value==="one")return [bar,bar];
+        if($("scope").value==="range")return [$("fromBar").selectedIndex,$("toBar").selectedIndex];
+        return [0,score.bars.length-1];
+      }
+      $("rewind").onclick=()=>jump(selection()[0]);
+      $("books").onclick=()=>edit(()=>{$("fileMsg").textContent="";$("book").showModal()});
       function point(e){
         const box=pad.querySelector("svg").getBoundingClientRect();
         return {x:(e.clientX-box.left)*width/box.width,y:(e.clientY-box.top)*height()/box.height};
       }
-      pad.onpointerdown=e=>{
+      function place(e){
         if(!e.isPrimary||e.button!==0||running)return;
         const p=point(e);
         if(p.x<88||p.x>=width)return;
         if(p.x>=width-22&&lastSlot)commitInk();
         const slot={j:columns[Math.min(columns.length-1,Math.floor((p.x-88)*columns.length/(width-100)))],r:rows()===2&&p.y>166?1:0};
+        if(tool==="eraseNote"){
+          const row=score.bars[bar][slot.r];
+          const start=row.findIndex((n,j)=>n&&j<=slot.j&&j+n.len>slot.j);
+          if(start>=0)put({r:slot.r,j:start},null);
+          else say("No hay figura en esa posición.");
+          return;
+        }
         if(tool==="tap"){writeAt(slot,p.y);return}
         if(tool==="rest"){put(slot,"rest");return}
         clearTimeout(waitInk);
@@ -2358,6 +2539,7 @@
         strokes.push([p]);
         $("inkLayer").insertAdjacentHTML("beforeend",`<polyline points="${p.x},${p.y}" fill="none" stroke="#1176ca" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`);
       };
+      pad.onpointerdown=place;
       pad.onpointermove=e=>{
         if(pointer!==e.pointerId)return;
         const p=point(e),line=strokes.at(-1);
@@ -2372,19 +2554,23 @@
       };
       pad.onpointercancel=cancelInk;
       function edit(action){halt();commitInk();action()}
-      for(const id of ["pen","tap","rest"])$(id).onclick=()=>edit(()=>choose(id));
+      for(const id of ["pen","tap","rest","move","eraseNote"])$(id).onclick=()=>edit(()=>choose(id));
       $("scoreType").onchange=$("scoreMeter").onchange=resetEditor;
       $("newBar").onclick=()=>edit(()=>{
-        remember();bar=score.bars.push(blank())-1;selected=null;refresh();say("Nuevo compás");
+        remember();bar=score.bars.push(blank())-1;pad.scrollLeft=0;selected=null;refresh();say("Nuevo compás");
       });
       for(const id of ["prevBar","nextBar"])$(id).onclick=()=>edit(()=>{
-        bar+=id==="prevBar"?-1:1;selected=null;refresh();say("");
+        bar+=id==="prevBar"?-1:1;pad.scrollLeft=0;selected=null;refresh();say("");
       });
-      $("undoNote").onclick=()=>edit(()=>{
-        if(!undo.length)return;
-        const [i,b]=undo.pop();bar=i;score.bars=JSON.parse(b);selected=null;refresh();say("Cambio deshecho");
-      });
-      $("eraseNote").onclick=()=>edit(()=>{if(selected)put(selected,null)});
+      function restore(from,to){
+        if(!from.length)return;
+        to.push([bar,JSON.stringify(score.bars)]);
+        const [i,b]=from.pop();
+        bar=i;score.bars=JSON.parse(b);selected=null;refresh();
+        say(from===undo?"Cambio deshecho":"Cambio rehecho");
+      }
+      $("undoNote").onclick=()=>edit(()=>restore(undo,redo));
+      $("redoNote").onclick=()=>edit(()=>restore(redo,undo));
       $("scoreTempo").onchange=()=>{
         score.tempo=Math.min(240,Math.max(30,Math.round(+$("scoreTempo").value||80)));
         $("scoreTempo").value=score.tempo;
@@ -2407,14 +2593,15 @@
           await audio();
           if(token!==playback)return;
           master.gain.value=.75;mg.gain.value=.85;pg.gain.value=.55;
-          const step=60/score.tempo/64,total=score.bars.length*ticks(),start=ctx.currentTime+.08;
+          const [first,final]=selection();
+          const step=60/score.tempo/64,total=(final-first+1)*ticks(),start=ctx.currentTime+.08;
           let nextNote=0,last=-1;
           selected=null;
           function tick(){
             if(token!==playback)return;
             const now=ctx.currentTime;
             while(nextNote<total&&start+nextNote*step<now+.12){
-              const t=start+nextNote*step,j=nextNote%ticks(),i=Math.floor(nextNote/ticks());
+              const t=start+nextNote*step,j=nextNote%ticks(),i=first+Math.floor(nextNote/ticks());
               nextNote++;
               if(t<now-.05)continue;
               if(click&&j%64===0)sound(t,j?1100:1750,.048,"sine",pg,.45);
@@ -2432,7 +2619,7 @@
             const k=Math.floor((now-start)/step);
             if(k>=total){halt();say("Fin del ejercicio");return}
             if(k>=0){
-              const i=Math.floor(k/ticks()),j=k%ticks();
+              const i=first+Math.floor(k/ticks()),j=k%ticks();
               if(i!==bar||last<0){bar=i;pad.scrollLeft=0;refresh()}
               const col=columns.findLastIndex(start=>start<=j);
               if(last!==i*ticks()+columns[col]){
@@ -2482,7 +2669,7 @@
           row.forEach((v,j)=>{if(v!==null)expanded[j*64]={v,len:64,f:2,dot:false}});
           return expanded;
         }));
-        drafts.set(key(),item);resetEditor();say("Partitura abierta");
+        drafts.set(key(),item);$("book").close();resetEditor();say("Partitura abierta");
       };
       $("pdfScore").onclick=()=>{
         halt();commitInk();
@@ -2491,10 +2678,10 @@
         sheet.firstChild.textContent=score.title||"Ejercicio";
         sheet.querySelector("p").textContent=$("scoreType").selectedOptions[0].text+" · "+score.tempo+" BPM";
         document.body.classList.add("printing");
-        window.print();
+        $("book").close();window.print();
       };
       window.addEventListener("afterprint",()=>document.body.classList.remove("printing"));
-      function leave(){halt();commitInk();document.body.classList.remove("printing")}
+      function leave(){clearTouch();halt();commitInk();document.body.classList.remove("printing")}
       choose("tap");resetEditor();list();
       return {leave};
     })();
