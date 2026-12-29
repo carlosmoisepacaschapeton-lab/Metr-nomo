@@ -886,7 +886,14 @@ body.printing{margin:0;padding:0}
 <dialog id="confirmRepeat" class="signs"><strong>Confirmar repetición</strong>
 <label>Inicio<select id="repeatA"></select></label><label>Final<select id="repeatB"></select></label><p id="repeatInfo"></p>
 <button id="applyRepeat">Aplicar</button><form method="dialog"><button>Volver</button></form></dialog>
-<dialog id="barMenu" class="signs"><strong>Barras y casillas</strong><button id="pickRepeat">Repetir con dos toques</button><details style="padding:9px;background:#224568;border-radius:9px"><summary>Mover barra existente</summary><div id="moveList"></div></details>
+<style>#reading #vRows>div{display:grid;grid-template-columns:1fr 1fr;gap:5px;border-top:1px solid #426687;padding:6px 0}#vRows b{grid-column:1/-1;color:#83eadb}#vInfo{font-size:13px;max-height:90px;overflow:auto}#reading #saveVolta,#reading #newVolta{background:#86e5dc;color:#102334;font-weight:bold}</style>
+<dialog id="vDialog" class="signs"><strong>Casillas numeradas</strong>
+<label>Repetir desde<select id="vStart"></select></label>
+<label>Inicio de la primera casilla<select id="vFirst"></select></label>
+<label>Finales distintos<select id="vCount"><option>2</option><option>3</option><option>4</option></select></label>
+<div id="vRows"></div><p id="vInfo"></p>
+<button id="saveVolta">Aplicar</button><form method="dialog"><button>Cancelar</button></form><button id="removeVolta">Eliminar casillas</button></dialog>
+<dialog id="barMenu" class="signs"><strong>Barras y casillas</strong><button id="newVolta"><svg width="56" height="18" viewBox="0 0 56 18" style="vertical-align:middle"><path d="M2 17V2H26V17 M30 17V2H55" stroke="currentColor" stroke-width="2" fill="none"/><text x="6" y="15">1.</text><text x="34" y="15">2.</text></svg> Casillas numeradas</button><div id="voltaList"></div><button id="pickRepeat">Repetir con dos toques</button><details style="padding:9px;background:#224568;border-radius:9px"><summary>Mover barra existente</summary><div id="moveList"></div></details>
 <small>Elige una barra y toca su destino en la hoja.</small>
 <button data-mark="start">‖: Inicio de repetición</button><button data-mark="end">:‖ Fin de repetición</button>
 <button data-mark="double">Doble barra</button><button data-mark="finish">Barra final</button>
@@ -2431,7 +2438,98 @@ body.printing{margin:0;padding:0}
       const lengthWritten=()=>score.bars.length-(score.pending?1:0);
       $("clef").onchange=()=>edit(()=>setClef(lineOf(bar),$("clef").value));
       let alteration=1;
-      const marks=i=>score.signs?.[i]||{};
+      const groups=()=>score.signs?.voltas||[];
+      const lastOf=g=>g.parts.at(-1).end;
+      const groupAt=i=>groups().find(g=>i>=g.start&&i<=lastOf(g));
+      let voltaPick=false,editingGroup=null;
+      function voltaMenu(){
+        const list=$("voltaList");list.replaceChildren();
+        groups().forEach(g=>{
+          const b=document.createElement("button");b.textContent="Editar casillas · "+(g.parts[0].start+1)+"–"+(lastOf(g)+1);
+          b.onclick=()=>{$("barMenu").close();choose("tap");openVolta(g)};
+          list.append(b);
+        });
+      }
+      $("newVolta").onclick=()=>{
+        if(lengthWritten()<2){$("voltaList").textContent="Escribe al menos dos compases para los dos finales.";return}
+        $("pickRepeat").click();voltaPick=true;$("repeatStep").textContent="Inicio de casilla 1";
+        say("Toca el primer compás de la primera casilla.");
+      };
+      function field(el,n){
+        el.replaceChildren(...Array.from({length:lengthWritten()},(_,k)=>new Option("Compás "+(k+1),k)));
+        el.value=Math.min(n,lengthWritten()-1);
+      }
+      function openVolta(g){
+        editingGroup=groups().includes(g)?g:null;
+        $("removeVolta").hidden=!editingGroup;
+        field($("vStart"),g.start);field($("vFirst"),g.parts[0].start);
+        $("vCount").value=g.parts.length;
+        $("vRows").replaceChildren();
+        for(let k=0;k<4;k++){
+          const div=document.createElement("div");
+          div.innerHTML='<b></b><label> Hasta<select></select></label><label>Vueltas<select><option>1</option><option>2</option><option>3</option></select></label>';
+          $("vRows").append(div);
+          field(div.querySelector("select"),g.parts[k]?.end??lastOf(g)+k-g.parts.length+1);
+          div.lastChild.lastChild.value=g.parts[k]?.times||1;
+        }
+        validateVolta();$("vDialog").showModal();$("vDialog").scrollTop=0;
+      }
+      function validateVolta(){
+        const start=+$("vStart").value,first=+$("vFirst").value,parts=[];
+        let pos=first,pass=1,error=start>first?"Revisa el inicio de repetición.":"";
+        Array.from($("vRows").children).forEach((div,k)=>{
+          div.hidden=k>=+$("vCount").value;if(div.hidden)return;
+          const [a,b]=div.querySelectorAll("select"),end=+a.value,times=+b.value;
+          const label=Array.from({length:times},()=>pass++).join(", ")+".";
+          div.firstChild.textContent=label+" Desde "+(pos+1);
+          if(end<pos)error="Cada final necesita al menos un compás. Revisa los límites.";
+          parts.push({start:pos,end,times,label});pos=end+1;
+        });
+        if(pass>5)error="Elige hasta cuatro vueltas en total.";
+        const g={start,parts};
+        for(let i=start;i<pos;i++){
+          const other=groupAt(i),m=marks(i);
+          if(other&&other!==editingGroup)error="Este tramo ya contiene otras casillas.";
+          if(m.first||m.second||m.start&&i!==start||m.end&&i!==parts[0].end||i<pos-1&&(m.finish||m.double))error="Quita primero la barra o casilla anterior del compás "+(i+1)+".";
+        }
+        $("vInfo").textContent=error||"Recorrido · "+route(g).map(i=>i+1).join(" → ");
+        $("saveVolta").disabled=!!error;
+        return error?null:g;
+      }
+      function route(g){
+        const order=[];
+        for(const part of g.parts)for(let t=0;t<part.times;t++){
+          for(let i=g.start;i<g.parts[0].start;i++)order.push(i);
+          for(let i=part.start;i<=part.end;i++)order.push(i);
+        }
+        return order;
+      }
+      $("vDialog").onchange=validateVolta;
+      function saveGroup(g){
+        remember();score.signs??={};
+        const list=groups().filter(v=>v!==editingGroup);
+        if(g){
+          if(score.signs[g.start])delete score.signs[g.start].start;
+          if(score.signs[g.parts[0].end])delete score.signs[g.parts[0].end].end;
+          list.push(g);bar=g.parts[0].start;
+        }
+        score.signs.voltas=list;$("vDialog").close();choose("tap");reveal();say(g?"Casillas guardadas":"Casillas eliminadas");
+      }
+      $("saveVolta").onclick=()=>{const g=validateVolta();if(g)saveGroup(g)};
+      $("removeVolta").onclick=()=>saveGroup(null);
+      $("vDialog").onclose=()=>{if(voltaPick)choose("tap")};
+      function voltaLine(i,w){
+        const g=groupAt(i),p=g?.parts.find(v=>i>=v.start&&i<=v.end);
+        if(!p)return "";
+        const a=i===p.start,b=i===p.end,close=b&&p!==g.parts.at(-1);
+        const x=a?3:0;
+        return `<g data-volta="${p.label}">${path("M"+x+" "+(a?"42V23":"23")+"H"+(b?w-3:w)+(close?"V42":""),2)}${a||lineOf(i)!==lineOf(i-1)?'<text x="8" y="40" font-size="17" font-weight="bold">'+p.label+'</text>':""}</g>`;
+      }
+      const marks=i=>{
+        const m=score.signs?.[i]||{},g=groupAt(i);
+        if(!g)return m;
+        return {...m,start:i===g.start,end:g.parts.slice(0,-1).some(p=>p.end===i)};
+      };
       const altLabels={"1":"♯ Sostenido","-1":"♭ Bemol","0":"♮ Becuadro","clear":"Quitar signo"};
       $("acc").onclick=()=>edit(()=>$("altMenu").showModal());
       $("altMenu").onclick=e=>{
@@ -2453,7 +2551,8 @@ body.printing{margin:0;padding:0}
         const start=key==="start";
         const m=marks(i);
         let error="";
-        if(i===from||m[key])error="Ya está en ese compás.";
+        if(groupAt(i))error="Edita este tramo desde Casillas numeradas.";
+        else if(i===from||m[key])error="Ya está en ese compás.";
         else if(!start&&(m.end||m.double||m.finish))error="Ese borde ya tiene una barra. Elige otro.";
         else if(from!==null&&(key==="start"||key==="end")){
           const lo=Math.min(i,from),hi=Math.max(i,from);
@@ -2485,7 +2584,7 @@ body.printing{margin:0;padding:0}
       function moveList(){
         const list=$("moveList");list.replaceChildren();
         for(let i=0;i<lengthWritten();i++)for(const [key,label] of Object.entries(names)){
-          if(!marks(i)[key]||(key==="end"&&marks(i).first))continue;
+          if(groupAt(i)||!marks(i)[key]||(key==="end"&&marks(i).first))continue;
           const b=document.createElement("button");
           b.dataset.kind=key;b.dataset.origin=i;b.textContent=label+" · Compás "+(i+1);
           list.append(b);
@@ -2495,6 +2594,7 @@ body.printing{margin:0;padding:0}
       }
       let repeatFrom=null;
       function stopPicking(){
+        voltaPick=false;
         placement=null;$("putMark").hidden=true;pad.querySelectorAll(".markPreview").forEach(el=>el.remove());
         repeatFrom=null;
         $("repeatHint").hidden=true;$("arrange").hidden=false;
@@ -2518,6 +2618,15 @@ body.printing{margin:0;padding:0}
           return;
         }
         if(i<repeatFrom){say("El final debe estar en el compás "+(repeatFrom+1)+" o después.");return}
+        if(voltaPick){
+          if(i>=lengthWritten()-1){say("Deja un compás para el siguiente final.");return}
+          let start=0;
+          for(let k=0;k<=repeatFrom;k++){
+            if(marks(k).start)start=k;
+            if(k<repeatFrom&&marks(k).end)start=k+1;
+          }
+          openVolta({start,parts:[{start:repeatFrom,end:i,times:1},{start:i+1,end:i+1,times:1}]});return;
+        }
         for(const id of ["repeatA","repeatB"]){
           const field=$(id);
           field.replaceChildren(...Array.from({length:lengthWritten()},(_,k)=>new Option("Compás "+(k+1),k)));
@@ -2531,6 +2640,7 @@ body.printing{margin:0;padding:0}
         let open=null,previous=0;
         for(let k=0;k<lengthWritten();k++){
           const m=marks(k);
+          if(k>=a&&k<=b&&groupAt(k))error="El tramo contiene casillas numeradas.";
           if(m.start)open=k;
           if(m.end){
             const start=open??previous;
@@ -2563,12 +2673,13 @@ body.printing{margin:0;padding:0}
       $("signBar").onchange=listBars;
       $("barsBtn").onclick=()=>edit(()=>{
         $("signBar").replaceChildren(...score.bars.slice(0,lengthWritten()).map((_,i)=>new Option("Compás "+(i+1),i)));
-        $("signBar").selectedIndex=Math.min(bar,lengthWritten()-1);listBars();moveList();$("barMenu").showModal();
+        $("signBar").selectedIndex=Math.min(bar,lengthWritten()-1);listBars();moveList();voltaMenu();$("barMenu").showModal();
       });
       $("barMenu").onclick=e=>{
         const key=e.target.dataset.mark;if(!key)return;
         if(names[key]){beginMark(key);return}
         const i=+$("signBar").value;
+        if(groupAt(i)){$("voltaList").prepend("Edita las casillas de este tramo arriba.");return}
         if(key==="second"&&!marks(i).second&&(i===0||!marks(i-1).first)){
           document.querySelector("#barMenu small:last-of-type").textContent="Marca primero la casilla 1 en el compás anterior.";return;
         }
@@ -2592,6 +2703,13 @@ body.printing{margin:0;padding:0}
       function itinerary(first,last){
         const order=[];let begin=first;
         for(let i=first;i<=last;i++){
+          const group=groupAt(i);
+          if(group){
+            if(i===group.start&&lastOf(group)<=last&&$("scope").value!=="one"){
+              order.push(...route(group));i=lastOf(group);
+            }else order.push(i);
+            begin=i+1;continue;
+          }
           const m=marks(i);
           if(m.start)begin=i;
           order.push(i);
@@ -2735,7 +2853,7 @@ body.printing{margin:0;padding:0}
         out+=curves(index,X,w,print);
         const top=type()===1?68:52,end=bottom(rows()-1)-(type()===1?16:0);
         if(first)out+=path(`M16 ${top}V${end}`);
-        if(!guide)out+=barSigns(index,w,top,end)+path(`M${w-1} ${top}V${end}`,2);
+        if(!guide)out+=voltaLine(index,w)+barSigns(index,w,top,end)+path(`M${w-1} ${top}V${end}`,2);
         if(print&&index===lengthWritten()-1&&!marks(index).end&&!marks(index).finish&&!marks(index).double)out+=path(`M${w-7} ${top}V${end}`,4);
         return `<svg viewBox="0 0 ${w} ${height()}" style="width:${print?100:w/3.6}%;color:#101726;fill:#101726" xmlns="http://www.w3.org/2000/svg">${out}<g id="inkLayer${print?"print"+index:index===bar?"":"other"+index}"></g></svg>`;
       }
