@@ -824,7 +824,25 @@ body.printing{margin:0;padding:0}
 }
 </style>
 <style>#reading .signs{margin:auto;background:#122237;color:#eef6ff;border:1px solid #43617f;border-radius:16px;padding:16px;width:min(300px,90vw);max-height:86dvh;overflow:auto}#reading .signs button,#reading .signs select{width:100%;margin:4px 0}#reading .signs small{display:block;margin:6px 0;line-height:1.4}#reading .signs button[aria-pressed=true]{background:#76dfd4;color:#102334}</style>
-<style>#reading #spaceTools button{background:#86e5dc;color:#102334;font-size:12px;flex:1;padding:3px;min-height:34px}#reading #filled{text-align:right}#reading #durationName{flex-shrink:0}</style><main id="reading" hidden>
+<style>#reading #spaceTools button{background:#86e5dc;color:#102334;font-size:12px;flex:1;padding:3px;min-height:34px}#reading #filled{text-align:right}#reading #durationName{flex-shrink:0}</style><style>
+#reading #values{margin:0;padding:4px;background:#121f32;display:grid;grid-template-columns:49px minmax(0,1fr);border:1px solid #28415b;border-radius:12px;flex:none;gap:4px;align-items:center}
+#reading #values>span{font-size:11px;text-align:center;color:#a9c1dc;font-weight:600}
+#noteValues,#restValues{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+#reading #values button{min-width:0;min-height:40px;background:#192d46;color:#f1f7ff;border:1px solid #35506e;border-radius:7px;display:grid;place-items:center}
+#reading #values button[aria-pressed=true]{background:#7ce3d8;color:#071a2d;border-color:#a5fff3}
+#reading #values svg{display:block;width:100%;height:35px}
+#reading #statusRow{flex-wrap:wrap}
+@media(max-height:510px) and (min-width:610px){
+ #reading{grid-template-columns:1fr 1fr;grid-template-rows:40px minmax(160px,1fr) 44px}
+ #reading #values{grid-column:2;grid-row:2;align-self:end;z-index:2}
+ #reading #work{grid-row:2; margin-right:calc(50% + 2px)}
+ #reading #values{align-self:center}
+}
+@media(max-height:510px) and (max-width:609px){
+ #reading{display:flex}
+ #reading #work{min-height:208px}
+}
+</style><main id="reading" hidden>
  <div class="line icons">
   <button aria-label="Volver al metrónomo" onclick="mode(0)">‹</button>
   <button id="books">Partituras</button>
@@ -848,9 +866,9 @@ body.printing{margin:0;padding:0}
       <button id="eraseNote"><svg viewBox="0 0 24 24"><path d="M3 14L14 3l7 7-11 11H8zM8 9l7 7M9 21h12"/></svg>Borrar</button>
       <button id="move"><svg viewBox="0 0 24 24"><path d="M2 12h20M12 2v20M9 5l3-3 3 3M5 9l-3 3 3 3M19 9l3 3-3 3M9 19l3 3 3-3"/></svg>Mover</button>
       <button id="tie" style="grid-column:1/-1;font-size:11px">⌒ Prolongación</button><button id="slur" style="grid-column:1/-1;font-size:11px">⌒ Expresión</button>
-      <button id="rest">Silencio</button><button id="dotted" aria-pressed="false">•<br>Puntillo</button>
+      <button style="grid-column:1/-1" id="dotted" aria-pressed="false">• Puntillo</button>
     </div>
-    <div id="values"></div>
+
   </aside>
   <div id="page">
    <div class="paperTop">
@@ -865,6 +883,10 @@ body.printing{margin:0;padding:0}
    <div id="spaceTools" hidden style="display:flex;gap:3px;background:#152d43;padding:3px"></div>
    <div id="statusRow"><strong id="durationName"></strong><span id="filled"></span></div>
   </div>
+ </div>
+ <div id="values" aria-label="Duraciones">
+   <span>Notas</span><div id="noteValues" role="group" aria-label="Notas"></div>
+   <span>Silencios</span><div id="restValues" role="group" aria-label="Silencios"></div>
  </div>
  <output id="result"></output>
  <div id="playOptions" class="line">
@@ -2360,14 +2382,24 @@ body.printing{margin:0;padding:0}
       }
       function palette(){
         const rest=tool==="rest";
-        $("values").replaceChildren(...values.map((label,f)=>{
-          const b=document.createElement("button");
-          b.setAttribute("aria-label",(rest?"Silencio de ":"")+label);
-          b.setAttribute("aria-pressed",f===figure);
-          b.innerHTML=`<svg viewBox="-34 -62 78 119" aria-hidden="true">${symbol(f,rest,0,rest?0:36)}</svg>`;
-          b.onclick=()=>edit(()=>{figure=f;choose(rest?"rest":"tap");say(duration()>ticks()?"Esta duración no cabe en el compás. Elige otro compás o figura.":"")});
-          return b;
-        }));
+        for(const isRest of [false,true]){
+          const row=$(isRest?"restValues":"noteValues");
+          values.forEach((label,f)=>{
+            let b=row.children[f];
+            if(!b){
+              b=document.createElement("button");
+              b.title=(isRest?"Silencio de ":"")+label;
+              b.setAttribute("aria-label",b.title);
+              const box=isRest?["-30 -54 64 80","-30 -36 64 80","-31 -40 64 80","-31 -38 64 80","-29 -28 64 80","-33 -39 70 84","-36 -40 76 102","-38 -58 84 120"][f]:
+                f===0?"-32 -4 64 80":f<5?"-26 -33 66 80":f===5?"-26 -45 70 94":f===6?"-30 -65 80 116":"-32 -85 84 136";
+              const guide=isRest&&f<2?path("M-20 -18H23 M-20 0H23",1.8):"";
+              b.innerHTML=`<svg viewBox="${box}" aria-hidden="true">${guide}${symbol(f,isRest,0,isRest?0:36)}</svg>`;
+              b.onclick=()=>edit(()=>{figure=f;choose(isRest?"rest":"tap");say(duration()>ticks()?"Esta duración no cabe en el compás. Elige otro compás o figura.":b.title)});
+              row.append(b);
+            }
+            b.setAttribute("aria-pressed",f===figure&&isRest===rest);
+          });
+        }
         $("durationName").textContent=(rest?"Silencio de ":"")+values[figure]+" · 1/"+(2**figure)+(dot?" •":"");
         $("dotted").setAttribute("aria-pressed",dot);
         Array.from($("types").children).forEach((b,i)=>b.setAttribute("aria-pressed",i===type()));
@@ -3163,7 +3195,7 @@ body.printing{margin:0;padding:0}
       function choose(id){
         stopPicking();
         anchor=null;selected=null;arrange(false);tool=id;$("acc").setAttribute("aria-pressed",id==="acc");
-        for(const k of ["pen","tap","rest","move","eraseNote","tie","slur"])$(k).setAttribute("aria-pressed",k===id);
+        for(const k of ["pen","tap","move","eraseNote","tie","slur"])$(k).setAttribute("aria-pressed",k===id);
         $("guide").textContent=id==="pen"?"Elige la duración y dibuja la cabeza en la altura deseada.":id==="tap"?"Elige la duración y toca una línea o un espacio.":"Elige un silencio y toca el lugar donde va.";
         if(id==="move")$("guide").textContent="Toca una figura para moverla. Arrastra el fondo para desplazar la hoja.";
         if(id==="eraseNote")$("guide").textContent="Toca la figura que quieres borrar.";
@@ -3515,7 +3547,7 @@ body.printing{margin:0;padding:0}
       };
       pad.onpointercancel=cancelInk;
       function edit(action){if(tool==="repeat")choose("tap");halt();commitInk();action()}
-      for(const id of ["pen","tap","rest","move","eraseNote","tie","slur"])$(id).onclick=()=>edit(()=>choose(id));
+      for(const id of ["pen","tap","move","eraseNote","tie","slur"])$(id).onclick=()=>edit(()=>choose(id));
       $("scoreType").onchange=$("scoreMeter").onchange=resetEditor;
       $("newBar").onclick=()=>edit(()=>{
         remember();score.pending=false;bar=score.bars.push(blank())-1;pad.scrollLeft=0;selected=null;refresh();reveal();say("Nuevo compás");
