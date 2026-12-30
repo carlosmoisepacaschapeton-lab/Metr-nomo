@@ -3223,7 +3223,21 @@ body.printing{margin:0;padding:0}
         return result;
       }
       function put(slot,step){
-        const {r,j}=slot,row=score.bars[bar][r],len=duration();
+        const r=slot.r,row=score.bars[bar][r],len=duration();
+        let j=slot.j;
+        // A shared piano column may subdivide a gap in the other staff.
+        // Only snap inside a completely empty span of exactly the requested length.
+        if(rows()===2&&step!==null&&!row[j]){
+          let left=0,right=ticks();
+          for(let k=0;k<row.length;k++){
+            if(!row[k])continue;
+            if(k>j){right=k;break}
+            left=k+row[k].len;
+          }
+          if(left<=j&&right-left===len){
+            j=left;slot={...slot,j};
+          }
+        }
         if(type()===3&&typeof step==="number"){
           const hit=row[j];
           if(typeof hit?.v==="number"){
