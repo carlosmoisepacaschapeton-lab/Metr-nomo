@@ -824,7 +824,7 @@ body.printing{margin:0;padding:0}
 }
 </style>
 <style>#reading .signs{margin:auto;background:#122237;color:#eef6ff;border:1px solid #43617f;border-radius:16px;padding:16px;width:min(300px,90vw);max-height:86dvh;overflow:auto}#reading .signs button,#reading .signs select{width:100%;margin:4px 0}#reading .signs small{display:block;margin:6px 0;line-height:1.4}#reading .signs button[aria-pressed=true]{background:#76dfd4;color:#102334}</style>
-<main id="reading" hidden>
+<style>#reading #spaceTools button{background:#86e5dc;color:#102334;font-size:12px;flex:1;padding:3px;min-height:34px}#reading #filled{text-align:right}#reading #durationName{flex-shrink:0}</style><main id="reading" hidden>
  <div class="line icons">
   <button aria-label="Volver al metrónomo" onclick="mode(0)">‹</button>
   <button id="books">Partituras</button>
@@ -862,6 +862,7 @@ body.printing{margin:0;padding:0}
    <dialog id="clefDialog" style="margin:auto;background:#172b44;color:white;padding:18px;border:none;border-radius:14px"><form method="dialog"><p id="clefRow"></p><button value="sol">Sol</button> <button value="fa">Fa</button> <button value="do3">Do en 3ª</button> <button value="do4">Do en 4ª</button> <button value="cancel">Cancelar</button></form></dialog>
    <div id="kitRow" hidden style="display:flex;background:#14253b;gap:3px;padding:3px"><select id="kitChoice" aria-label="Instrumento de batería" style="flex:1;min-width:0;font-size:12px"><option value="-1">Según la línea o espacio</option></select><button id="hearDrum" aria-label="Escuchar instrumento" style="flex:0 0 37px">▶</button></div>
    <div id="staff"><div id="scorePaper"></div></div>
+   <div id="spaceTools" hidden style="display:flex;gap:3px;background:#152d43;padding:3px"></div>
    <div id="statusRow"><strong id="durationName"></strong><span id="filled"></span></div>
   </div>
  </div>
@@ -2963,7 +2964,10 @@ body.printing{margin:0;padding:0}
           if(guide)return;
           for(const n of line){
             const step=n.v,x=X(n.j);
-            if(n.empty&&!print){out+=`<circle cx="${x}" cy="${y-36}" r="4" fill="#a3b8d0"/>`;continue}
+            if(n.empty&&!print){
+              const fit=bar===index&&!running&&n.j+duration()<=ticks()&&!score.bars[index][r].slice(n.j,n.j+duration()).some(Boolean);
+              out+=`<circle cx="${x}" cy="${y-36}" r="${fit?5:3}" fill="${fit?"#078779":"#a3b8d0"}"/>`;continue
+            }
             const rest=step==="rest",yy=rest?y-36:y-9*step;
             if(!rest&&!rhythm){
               for(let k=10;k<=step;k+=2)out+=path(`M${x-16} ${y-9*k}h32`);
@@ -3077,6 +3081,68 @@ body.printing{margin:0;padding:0}
         if(d==="done")choose("tap");
         else if(d)nudge(...d.split(",").map(Number));
       };
+      function room(row){
+        let end=0,used=0,inside=false;
+        row.forEach((n,j)=>{
+          if(!n)return;
+          if(j>end)inside=true;
+          end=j+n.len;used+=n.len;
+        });
+        return {free:ticks()-used,tail:ticks()-end,inside};
+      }
+      function matchingFigure(len){
+        for(let f=0;f<values.length;f++)for(const d of [false,true]){
+          if(size(f,d)===len)return {f,d,label:values[f].toLowerCase()+(d?" con puntillo":"")};
+        }
+      }
+      function amount(len){
+        if(!len)return "completo";
+        const match=matchingFigure(len);
+        if(match)return "1 "+match.label;
+        let num=len,den=256;
+        while(num%2===0&&den>1){num/=2;den/=2}
+        return num+"/"+den+" de redonda";
+      }
+      const trackName=r=>rows()===2?(r?"Fa":"Sol"):"Compás";
+      function showRoom(){
+        const info=score.bars[bar].map(room);
+        const panel=$("spaceTools");
+        panel.replaceChildren();
+        info.forEach(({inside,free},r)=>{
+          if(!inside||running)return;
+          const button=document.createElement("button");
+          button.textContent="Juntar huecos"+(rows()===2?" en "+trackName(r):"");
+          button.onclick=()=>edit(()=>{
+            const row=score.bars[bar][r],state=room(row);
+            if(!state.inside)return;
+            remember();
+            const compact=Array(ticks()).fill(null);
+            let at=0;
+            for(const n of row)if(n){compact[at]=n;at+=n.len}
+            score.bars[bar][r]=compact;
+            const fit=matchingFigure(state.free);
+            if(fit){figure=fit.f;dot=fit.d}
+            choose("tap");
+            const last=activeStaff().querySelectorAll("[data-column]")[columns.indexOf(at)];
+            if(last){
+              const a=last.getBoundingClientRect(),v=pad.getBoundingClientRect();
+              if(a.right>v.right||a.left<v.left)pad.scrollLeft+=a.left-v.left-(v.width-a.width)/2;
+            }
+            say(trackName(r)+" · Queda "+amount(state.free)+" al final. Puedes deshacer.");
+          });
+          panel.append(button);
+        });
+        panel.hidden=!panel.childElementCount;
+        if(rows()===2)$("filled").textContent=info.map(({free},r)=>trackName(r)+(free?" · falta "+amount(free):" ✓")).join("  |  ");
+        else $("filled").textContent=info[0].free?Math.round((1-info[0].free/ticks())*1000)/10+" % escrito":"✓ Completo";
+      }
+      function noSpace(row,r){
+        const {free,inside}=room(row);
+        const name=trackName(r);
+        if(!free){say(name+" completo. Revisa la duración o pasa al siguiente compás.");return}
+        if(inside){say(name+" · Hay huecos. Usa «Juntar huecos» para reunir "+amount(free)+" al final.");return}
+        say(name+" · Aquí no cabe. Queda "+amount(free)+" en el compás.");
+      }
       function refresh(){
         $("arrows").hidden=!moveActive();
         for(const b of $("arrows").querySelectorAll(".vertical"))b.disabled=type()===1||selected?.v===null;
@@ -3087,8 +3153,7 @@ body.printing{margin:0;padding:0}
         const sx=pad.scrollLeft,sy=pad.scrollTop;
         pages($("scorePaper"));
         sizePaper();pad.scrollTo(sx,sy);ranges();
-        const n=score.bars[bar].flat().reduce((a,v)=>a+(v?.len||0),0);
-        $("filled").textContent=n===ticks()*rows()?"✓ Completo":Math.round(n*1000/(ticks()*rows()))/10+" % escrito";
+        showRoom();
         $("prevBar").disabled=bar===0;
         $("nextBar").disabled=bar===score.bars.length-1;
         $("undoNote").disabled=!undo.length;
@@ -3169,8 +3234,8 @@ body.printing{margin:0;padding:0}
           }
         }
         if(step!==null){
-          if(j+len>ticks()){say("La figura excede el compás. Prueba una duración menor.");return}
-          if(row.some((n,k)=>n&&k!==j&&k<j+len&&k+n.len>j)){say("Ya hay otra figura en ese espacio. Bórrala primero.");return}
+          if(j+len>ticks()){noSpace(row,r);return}
+          if(row.some((n,k)=>n&&k!==j&&k<j+len&&k+n.len>j)){noSpace(row,r);return}
         }
         remember();
         if(type()===3&&typeof step==="number")drumPreview(step);
