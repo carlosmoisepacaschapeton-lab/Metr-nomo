@@ -851,7 +851,7 @@ body.printing{margin:0;padding:0}
 #ensembleRow,#setupDialog>div:not(#roster),#roster>div,#setupDialog label{display:flex;gap:4px;align-items:center}
 #ensembleRow{background:#10223b;padding:3px}
 #ensembleRow select,#setupDialog select,#roster span,#staffCount{flex:1;min-width:0}
-#reading #setupDialog{margin:auto;background:#10223b;color:white;width:min(96vw,490px);border:1px solid #496884;border-radius:14px;padding:12px;max-height:94dvh}
+#reading #setupDialog{overflow:auto;margin:auto;background:#10223b;color:white;width:min(96vw,490px);border:1px solid #496884;border-radius:14px;padding:12px;max-height:94dvh}
 #setupDialog[open]{display:flex;flex-direction:column;gap:8px}
 #setupDialog::backdrop{background:#030915bf}
 #reading #setupDialog #partQty{flex:0 0 78px}
@@ -959,7 +959,7 @@ body.printing{margin:0;padding:0}
 <dialog id="setupDialog" aria-label="Instrumentos del score">
  <strong>Partitura general</strong>
  <label>Tono real <select id="realKey"></select></label>
- <input id="searchPart" type="search" placeholder="Buscar instrumento" aria-label="Buscar instrumento">
+ <div><select id="family" aria-label="Familia de instrumentos"><option value="">Todas las familias</option></select><input style="width:48%;min-width:0" id="searchPart" type="search" placeholder="Buscar instrumento" aria-label="Buscar instrumento"></div>
  <div><select id="addPart" aria-label="Banco de instrumentos"></select><select id="partQty" aria-label="Voces a agregar"><option value="1">1 voz</option><option value="2">2 voces</option><option value="3">3 voces</option><option value="4">4 voces</option></select><button id="includePart">Añadir</button></div>
  <div><small id="staffCount"></small><button id="clearParts">Vaciar lista</button></div>
  <div id="roster"></div>
@@ -2389,6 +2389,12 @@ body.printing{margin:0;padding:0}
         ["Xilófono",-12,"sol"],["Glockenspiel",-24,"sol"]);
       for(const name of mel.slice(3))if(!catalog.some(c=>(c[3]||c[0])===name))catalog.push([name,0,"sol"]);
       for(const name of perc.slice(3))if(!catalog.some(c=>c[0]===name))catalog.push([name,0,"perc"]);
+      // Append only: saved arrangements refer to the original instrument indices.
+      catalog[17]=["Eufonio · Bombardino (clave de Fa)",0,"fa","Bombardino"];
+      catalog.push(["Eufonio Si♭ (clave de Sol)",14,"sol","Bombardino"],
+        ["Clarinete alto Mi♭",9,"sol","Clarinete"],["Clarinete contralto Mi♭",21,"sol","Clarinete bajo"],
+        ["Clarinete contrabajo Si♭",26,"sol","Clarinete bajo"]);
+      for(const name of [...latin,"Campana","Gong"])if(!catalog.some(c=>c[0]===name))catalog.push([name,0,"perc"]);
       const baseCount=catalog.length;
       for(let n=1;n<=4;n++)for(let id=0;id<baseCount;id++){
         const [name,shift,c,voice=name]=catalog[id];
@@ -2433,12 +2439,30 @@ body.printing{margin:0;padding:0}
         $("staffCount").textContent=staffCount(proposed)+" de 16 pentagramas";
       }
       const staffCount=ids=>ids.length+ids.filter(piano).length;
-      function filterBank(){
-        const clean=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
-        const q=clean($("searchPart").value);
-        $("addPart").replaceChildren(...catalog.slice(0,baseCount).map(([name],id)=>({name,id})).filter(o=>clean(o.name).includes(q)).sort((a,b)=>a.name.localeCompare(b.name,"es")).map(o=>new Option(o.name,o.id)));
-        $("includePart").disabled=!$("addPart").length;
+      function family([name,,clef]){
+        if(clef==="perc"||/^(Marimba|Vibráfono|Xilófono|Glockenspiel)/.test(name))return "Percusión";
+        if(/^Saxo/.test(name))return "Saxofones";
+        if(/^Clarinete/.test(name))return "Clarinetes";
+        if(/^(Trom|Tuba|Eufonio|Corneta|Corno en Fa|Fliscorno)/.test(name))return "Metales";
+        if(/^(Guitarra|Bajo |Viol|Contrabajo|Arpa)/.test(name))return "Cuerdas";
+        if(/^(Piano|Órgano|Clavecín|Acordeón|Bandoneón|Melódica)/.test(name))return "Teclados y fuelles";
+        return "Otros vientos";
       }
+      const bankEntries=catalog.slice(0,baseCount).map((entry,id)=>{
+        const [name,,,voice=name]=entry;
+        const aliases={Bombardino:"enfonio eufonio euphonium bombardino", "Corno francés":"trompa corno frances",Tarola:"caja redoblante",Charles:"charly hi hat",Cencerro:"cowbell",Claves:"clave"};
+        return {name,id,family:family(entry),words:[name,voice,aliases[voice]||aliases[name.split(" ")[0]]||""]};
+      });
+      for(const f of new Set(bankEntries.map(o=>o.family)))$("family").add(new Option(f,f));
+      function filterBank(){
+        const clean=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replaceAll("♭","b");
+        const q=clean($("searchPart").value.trim()),f=$("family").value;
+        const found=bankEntries.filter(o=>(!f||o.family===f)&&[...o.words,o.family].some(w=>clean(w).includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"es"));
+        $("addPart").replaceChildren(...found.map(o=>new Option(o.name,o.id)));
+        $("includePart").disabled=!found.length;
+        if(!found.length)$("addPart").add(new Option("Sin resultados",""));
+      }
+      $("family").onchange=()=>{$("searchPart").value="";filterBank()};
       $("searchPart").oninput=filterBank;
       $("includePart").onclick=()=>{
         const id=+$("addPart").value,n=+$("partQty").value;
@@ -2453,7 +2477,7 @@ body.printing{margin:0;padding:0}
       };
       $("clearParts").onclick=()=>{proposed=[];showRoster()};
       $("setupScore").onclick=()=>edit(()=>{
-        proposed=roster.slice();$("searchPart").value="";$("partQty").value="1";filterBank();showRoster();
+        proposed=roster.slice();$("family").value="";$("searchPart").value="";$("partQty").value="1";filterBank();showRoster();
         $("realKey").replaceChildren(...[0,1].flatMap(m=>[0,1,2,3,4,5,6,7,-1,-2,-3,-4,-5,-6,-7].map(k=>new Option(keyName(m,k),m+","+k))));
         $("realKey").value=[score.minor||0,fifths()].join(",");
         $("setupDialog").showModal();
@@ -2477,7 +2501,11 @@ body.printing{margin:0;padding:0}
       });
       function scoreSound(r,midi,t,length){
         const {voice,shift,clef}=tracks[r],level=.65/Math.sqrt(visible.length);
-        if(clef==="perc")return subdivisionVoice(voice,t,length,mg,level);
+        if(clef==="perc"){
+          if(latin.includes(voice))return playKit(latin.indexOf(voice),t,length,level,latin);
+          if(battery.includes(voice))return playKit(battery.indexOf(voice),t,length,level,battery);
+          return subdivisionVoice(voice,t,length,mg,level);
+        }
         const hz=440*2**((midi-shift-69)/12);
         const base=tones[mel.indexOf(voice)-3][0];
         const src=ctx.createBufferSource(),env=ctx.createGain();
@@ -3172,7 +3200,7 @@ body.printing{margin:0;padding:0}
           if(!shown(r))return;
           const y=bottom(r), rhythm=type()===1;
           if(ensemble()&&first){
-            const t=tracks[r],name=t.name+(piano(t.id)?(t.clef==="fa"?" · Fa":" · Sol"):"");
+            const t=tracks[r],name=t.name.replace("Eufonio · Bombardino (clave de Fa)","Eufonio · Fa").replace("Eufonio Si♭ (clave de Sol)","Eufonio Si♭ · Sol")+(piano(t.id)?(t.clef==="fa"?" · Fa":" · Sol"):"");
             out+='<text data-track="'+r+'" x="17" y="'+(y-112)+'" font-size="17" font-weight="bold" fill="#253c54">'+name+(t.clef==="perc"?"":" · "+shortKey(score.minor||0,writtenKey(r)))+'</text>';
             if(piano(t.id)&&t.clef==="fa")out+='<g transform="translate(1 '+y+') scale(.15 .264)">'+glyph("e000",0,0,1)+'</g>';
           }
@@ -3481,8 +3509,8 @@ body.printing{margin:0;padding:0}
         drumPreview(i);
       });
       $("hearDrum").onclick=()=>{if(kitChoice()<0)say("Elige un instrumento para escucharlo.");else drumPreview(kitChoice())};
-      function playKit(i,t,len,level){
-        if(drumsByStep===latin){
+      function playKit(i,t,len,level,kitMap=drumsByStep){
+        if(kitMap===latin){
           // Short resonances for shell, block and two different cowbells.
           const parts={
             2:[[1620,.11,.36],[2930,.075,.29],[4270,.04,.19]],
@@ -3490,11 +3518,11 @@ body.printing{margin:0;padding:0}
             6:[[480,.44,.45],[735,.37,.44],[1590,.16,.24],[2410,.08,.16]],
             7:[[810,.27,.49],[1180,.23,.42],[2630,.12,.22],[3790,.06,.15]]
           }[i];
-          if(!parts)return subdivisionVoice(drumsByStep[i],t,len,mg,level);
+          if(!parts)return subdivisionVoice(kitMap[i],t,len,mg,level);
           for(const [hz,decay,gain] of parts)sound(t,hz,Math.min(len,decay),"sine",mg,level*gain);
           return;
         }
-        if(i<10)return subdivisionVoice(drumsByStep[i],t,len,mg,level);
+        if(i<10)return subdivisionVoice(kitMap[i],t,len,mg,level);
         const base=i===10?740:154;
         const ratios=i===10?[1,2.71,4.06,5.4]:[1,1.47,2.18,2.77,4.12,5.33];
         ratios.forEach((k,h)=>sound(t,base*k,Math.min(len,1.5)/(1+h*.12),"sine",mg,level*.38/(1+h*.45)));
