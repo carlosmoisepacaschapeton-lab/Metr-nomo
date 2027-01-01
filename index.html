@@ -957,7 +957,7 @@ body.printing{margin:0;padding:0}
 <button data-mark="clear">Quitar marcas del compás</button></details>
 <form method="dialog"><button>Listo</button></form></dialog>
 <dialog id="setupDialog" aria-label="Instrumentos del score">
- <strong>Partitura general</strong>
+ <select id="templateSet" aria-label="Plantillas de score" style="flex:none"><option value="">Plantillas de score…</option><option value="sym">Orquesta sinfónica</option><option value="jazz">Jazz · conjunto pequeño</option><option value="big">Jazz · Big band</option></select>
  <label>Tono real <select id="realKey"></select></label>
  <div><select id="family" aria-label="Familia de instrumentos"><option value="">Todas las familias</option></select><input style="width:48%;min-width:0" id="searchPart" type="search" placeholder="Buscar instrumento" aria-label="Buscar instrumento"></div>
  <div><select id="addPart" aria-label="Banco de instrumentos"></select><select id="partQty" aria-label="Voces a agregar"><option value="1">1 voz</option><option value="2">2 voces</option><option value="3">3 voces</option><option value="4">4 voces</option></select><button id="includePart">Añadir</button></div>
@@ -2395,6 +2395,10 @@ body.printing{margin:0;padding:0}
         ["Clarinete alto Mi♭",9,"sol","Clarinete"],["Clarinete contralto Mi♭",21,"sol","Clarinete bajo"],
         ["Clarinete contrabajo Si♭",26,"sol","Clarinete bajo"]);
       for(const name of [...latin,"Campana","Gong"])if(!catalog.some(c=>c[0]===name))catalog.push([name,0,"perc"]);
+      catalog.push(["Contrafagot",12,"fa","Fagot"],["Timbal sinfónico",0,"fa"],["Campanas tubulares",0,"sol","Vibráfono"],
+        ["Trompeta con sordina Si♭",2,"sol","Trompeta"],["Trombón con sordina",0,"fa","Trombón"]);
+      const special=["Tarola con escobillas","Escobillas · barrido","Ride con remaches","Platillo suspendido","Platillos de choque","Platillo splash","Campana del ride"];
+      for(const name of special)catalog.push([name,0,"perc"]);
       const baseCount=catalog.length;
       for(let n=1;n<=4;n++)for(let id=0;id<baseCount;id++){
         const [name,shift,c,voice=name]=catalog[id];
@@ -2436,11 +2440,11 @@ body.printing{margin:0;padding:0}
           }
           list.append(line);
         });
-        $("staffCount").textContent=staffCount(proposed)+" de 16 pentagramas";
+        $("staffCount").textContent=staffCount(proposed)+" de 32 pentagramas";
       }
       const staffCount=ids=>ids.length+ids.filter(piano).length;
       function family([name,,clef]){
-        if(clef==="perc"||/^(Marimba|Vibráfono|Xilófono|Glockenspiel)/.test(name))return "Percusión";
+        if(/^(Timbal sinfónico|Campanas tubulares)/.test(name)||clef==="perc"||/^(Marimba|Vibráfono|Xilófono|Glockenspiel)/.test(name))return "Percusión";
         if(/^Saxo/.test(name))return "Saxofones";
         if(/^Clarinete/.test(name))return "Clarinetes";
         if(/^(Trom|Tuba|Eufonio|Corneta|Corno en Fa|Fliscorno)/.test(name))return "Metales";
@@ -2454,10 +2458,25 @@ body.printing{margin:0;padding:0}
         return {name,id,family:family(entry),words:[name,voice,aliases[voice]||aliases[name.split(" ")[0]]||""]};
       });
       for(const f of new Set(bankEntries.map(o=>o.family)))$("family").add(new Option(f,f));
+      const jazzDrums=["Bombo","Tarola","Golpe de aro","Charles cerrado","Charles abierto","Charles de pedal","Tom grave","Tom medio","Tom agudo","Platillo ride","Platillo crash","Baquetas","Tarola con escobillas","Escobillas · barrido","Ride con remaches","Platillo splash","Campana del ride","Bloque de madera","Cencerro","Vibráfono"];
+      $("family").add(new Option("Percusión de jazz","jazz"));
+      const setups={
+        sym:["Flautín","Flauta traversa","Oboe","Corno inglés","Clarinete Si♭","Clarinete bajo Si♭","Fagot","Contrafagot","Corno en Fa","Trompeta Si♭","Trombón","Trombón bajo","Tuba","Timbal sinfónico","Bombo sinfónico","Tarola","Platillos de choque","Triángulo","Arpa","Violín","Violín","Viola","Violonchelo","Contrabajo"],
+        jazz:["Saxo tenor Si♭","Trompeta Si♭","Piano","Guitarra eléctrica","Contrabajo","Platillo ride","Charles de pedal","Tarola con escobillas","Bombo"],
+        big:["Saxo alto Mi♭","Saxo alto Mi♭","Saxo tenor Si♭","Saxo tenor Si♭","Saxo barítono Mi♭",...Array(4).fill("Trompeta Si♭"),...Array(3).fill("Trombón"),"Trombón bajo","Piano","Guitarra eléctrica","Contrabajo","Platillo ride","Charles de pedal","Tarola","Bombo"]
+      };
+      $("templateSet").onchange=()=>{
+        const names=setups[$("templateSet").value];if(!names)return;
+        const ids=names.map((name,i)=>{
+          const base=bankEntries.find(e=>e.name===name).id;
+          return base+(names.indexOf(name)===names.lastIndexOf(name)?0:1000*names.slice(0,i+1).filter(n=>n===name).length);
+        });
+        proposed=ids;showRoster();$("templateSet").value="";
+      };
       function filterBank(){
         const clean=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replaceAll("♭","b");
         const q=clean($("searchPart").value.trim()),f=$("family").value;
-        const found=bankEntries.filter(o=>(!f||o.family===f)&&[...o.words,o.family].some(w=>clean(w).includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"es"));
+        const found=bankEntries.filter(o=>(!f||o.family===f||f==="jazz"&&jazzDrums.includes(o.name))&&[...o.words,o.family].some(w=>clean(w).includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"es"));
         $("addPart").replaceChildren(...found.map(o=>new Option(o.name,o.id)));
         $("includePart").disabled=!found.length;
         if(!found.length)$("addPart").add(new Option("Sin resultados",""));
@@ -2467,7 +2486,7 @@ body.printing{margin:0;padding:0}
       $("includePart").onclick=()=>{
         const id=+$("addPart").value,n=+$("partQty").value;
         const current=proposed.filter(x=>x%1000===id);
-        if(current.length+n>4||staffCount(proposed)+n*(piano(id)?2:1)>16){$("staffCount").textContent="Máximo 4 voces por instrumento y 16 pentagramas.";return}
+        if(current.length+n>4||staffCount(proposed)+n*(piano(id)?2:1)>32){$("staffCount").textContent="Máximo 4 voces por instrumento y 32 pentagramas.";return}
         if(current.includes(id))proposed[proposed.indexOf(id)]=id+1000;
         for(let k=0;k<n;k++){
           if(!current.length&&n===1)proposed.push(id);
@@ -2499,14 +2518,40 @@ body.printing{margin:0;padding:0}
         part=+$("partView").value;layout();zoom=1;choose("tap");reveal();
         say(part<0?"Partitura general":catalog[part][0]+" · "+(tracks[visible[0]].clef==="perc"?"Percusión":keyName(score.minor||0,writtenKey(visible[0]))));
       });
+      const textures=new Map();
+      function cymbal(name,t,length,level){
+        const index=special.indexOf(name);
+        if(!textures.has(name)){
+          const rate=ctx.sampleRate,seconds=[.23,.68,1.5,2,1.3,.54,.59][index];
+          const b=ctx.createBuffer(1,Math.ceil(seconds*rate),rate),data=b.getChannelData(0);
+          let last=0;
+          for(let j=0;j<data.length;j++){
+            const x=j/rate,a=x/seconds,z=Math.random()*2-1,noise=z-last;last=z;
+            const wave=f=>Math.sin(2*Math.PI*f*x);
+            const metal=wave(1370)+.6*wave(2297)+.4*wave(4031);
+            const hit=[.44*noise+.32*wave(186),.38*noise,.32*noise+.19*metal+.15*wave(6900),.42*noise+.14*metal,.53*noise+.13*metal,.43*noise+.21*wave(5900),.08*noise+.36*metal][index];
+            data[j]=hit*(index===1?Math.sin(Math.PI*a):Math.exp(-5*a));
+          }
+          textures.set(name,b);
+        }
+        const src=ctx.createBufferSource(),env=ctx.createGain();src.buffer=textures.get(name);
+        const end=t+Math.min(length,src.buffer.duration);
+        env.gain.setValueAtTime(level,t);env.gain.setValueAtTime(level,Math.max(t,end-.012));env.gain.linearRampToValueAtTime(0,end);
+        src.connect(env);env.connect(mg);voices.add(src);
+        src.onended=()=>{voices.delete(src);src.disconnect();env.disconnect()};src.start(t);src.stop(end);
+      }
       function scoreSound(r,midi,t,length){
         const {voice,shift,clef}=tracks[r],level=.65/Math.sqrt(visible.length);
         if(clef==="perc"){
+          if(special.includes(voice))return cymbal(voice,t,length,level);
           if(latin.includes(voice))return playKit(latin.indexOf(voice),t,length,level,latin);
           if(battery.includes(voice))return playKit(battery.indexOf(voice),t,length,level,battery);
           return subdivisionVoice(voice,t,length,mg,level);
         }
         const hz=440*2**((midi-shift-69)/12);
+        if(voice==="Timbal sinfónico"){
+          [1,1.5,2,2.44].forEach((ratio,i)=>sound(t,hz*ratio,Math.min(length,1.7/(i+1)),"sine",mg,level*.65/(i+1)));return;
+        }
         const base=tones[mel.indexOf(voice)-3][0];
         const src=ctx.createBufferSource(),env=ctx.createGain();
         src.buffer=sample(voice);src.playbackRate.value=hz/base;
