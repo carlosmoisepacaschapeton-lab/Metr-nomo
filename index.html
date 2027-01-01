@@ -878,6 +878,13 @@ body.printing{margin:0;padding:0}
 #reading #partView{font-size:12px;padding:2px}
 #reading #partQty{width:82px;flex:none}
 #reading #setupDialog>small{color:#adcee8}
+#reading #copyDialog{margin:auto;padding:16px;width:min(95vw,440px);max-height:92dvh;overflow:auto;background:#10223b;color:white;border:1px solid #496884;border-radius:16px}
+#copyDialog[open],#copyDialog label{display:grid;gap:7px;font-size:14px;min-width:0}
+#copyDialog>div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#copyDialog select{width:100%;min-width:0}
+#copyDialog small{color:#c0d7ec}
+#copyMsg{color:#89dfda}
+#pasteBars{background:#7ce3d8;color:#10223b}
 </style><main id="reading" hidden>
  <div class="line icons">
   <button aria-label="Volver al metrónomo" onclick="mode(0)">‹</button>
@@ -898,7 +905,7 @@ body.printing{margin:0;padding:0}
       <button id="eraseNote"><svg viewBox="0 0 24 24"><path d="M3 14L14 3l7 7-11 11H8zM8 9l7 7M9 21h12"/></svg>Borrar</button>
       <button id="move"><svg viewBox="0 0 24 24"><path d="M2 12h20M12 2v20M9 5l3-3 3 3M5 9l-3 3 3 3M19 9l3 3-3 3M9 19l3 3 3-3"/></svg>Mover</button>
     </div>
- <button id="patternsBtn" style="width:100%;font-weight:700;margin-top:3px">Patrones</button><div id="values" aria-label="Duraciones">
+ <button id="copyBars" style="width:100%;margin-top:3px">⧉ Copiar</button><button id="patternsBtn" style="width:100%;font-weight:700;margin-top:3px">Patrones</button><div id="values" aria-label="Duraciones">
    <span>Notas</span><div id="noteValues" role="group" aria-label="Notas"></div>
    <span>Silencios</span><div id="restValues" role="group" aria-label="Silencios"></div>
  </div>
@@ -984,7 +991,16 @@ body.printing{margin:0;padding:0}
  <div id="roster" hidden></div>
  <small id="staffCount" role="status"></small>
  <div><button id="cancelSetup">Cancelar</button><button id="applySetup">Score general</button></div>
- </dialog><dialog id="book">
+ </dialog><dialog id="copyDialog" aria-label="Copiar compases">
+<strong>Copiar compases</strong><button id="pickCopy">Seleccionar en la hoja</button>
+<label>Origen<select id="copySource"></select></label>
+<div><label>Desde<select id="copyStart"></select></label><label>Hasta<select id="copyEnd"></select></label></div>
+<label>Destino<select id="copyTarget"></select></label>
+<label>Pegar desde<select id="pasteAt"></select></label>
+<small>Entre instrumentos melódicos se conserva el sonido real. En percusión se copia el ritmo.</small>
+<output id="copyMsg"></output>
+<div><button id="copyCancel">Cancelar</button><button id="pasteBars">Pegar copia</button></div>
+</dialog><dialog id="book">
   <div class="line"><h3>Mis partituras</h3><button onclick="this.closest('dialog').close()">Cerrar</button></div>
     <div class="line"><input id="scoreName" maxlength="70" placeholder="Nombre del ejercicio" aria-label="Nombre del ejercicio"></div>
     <div class="line"><button id="saveScore">Guardar</button><button id="pdfScore">Imprimir / PDF</button></div>
@@ -2628,8 +2644,29 @@ body.printing{margin:0;padding:0}
       const rows=()=>ensemble()?tracks.length:type()===2?2:1;
       const blank=()=>Array.from({length:type()===3?drumsByStep.length:rows()},()=>Array(beats()*unit()).fill(null));
       const key=()=>type()+"-"+meter()+(type()===3&&drumsByStep===latin?"-latin":"");
-      const bottom=r=>ensemble()?154+visible.indexOf(r)*192:type()===3?210:124+156*r;
-      const height=()=>ensemble()?visible.length*192+30:rows()===2?336:type()===3?308:180;
+      const clefBase=(r,i)=>({fa:18,sol:30,do3:24,do4:22,perc:30})[clefAt(r,i)];
+      const naturalMidi=d=>12*(Math.floor(d/7)+1)+[0,2,4,5,7,9,11][(d%7+7)%7];
+      const pitched=r=>type()!==1&&type()!==3&&clefAt(r)!=="perc";
+      const inRange=(v,r,i=bar)=>{const d=clefBase(r,i)+v;return d>=-7&&d<=67};
+      let staffBoxes=[],paperHeight=180;
+      function measureStaves(){
+        staffBoxes=[];paperHeight=0;
+        if(type()===3){paperHeight=308;return}
+        const ids=ensemble()?visible:Array.from({length:rows()},(_,r)=>r);
+        for(const r of ids){
+          let low=-2,high=10;
+          for(const b of score.bars)for(const n of b[r])if(typeof n?.v==="number"){
+            low=Math.min(low,n.v);high=Math.max(high,n.v);
+          }
+          const y=paperHeight+(ensemble()?162:140)+9*(high-10);
+          paperHeight=y+(ensemble()?46:42)+9*(-2-low);
+          staffBoxes.push({r,y,end:paperHeight,high});
+        }
+        paperHeight+=14;
+      }
+      const bottom=r=>type()===3?210:staffBoxes.find(s=>s.r===r)?.y??124;
+      const height=()=>paperHeight;
+      const staffAt=y=>type()===3?0:(staffBoxes.find(s=>s.end>y)||staffBoxes.at(-1)).r;
       const values=["Redonda","Blanca","Negra","Corchea","Semicorchea","Fusa","Semifusa","Garrapatea"];
       const ticks=()=>beats()*unit();
       let figure=2,dot=false,columns=[],width=360;
@@ -3062,8 +3099,8 @@ body.printing{margin:0;padding:0}
         list.parentElement.hidden=!list.childElementCount;
         list.parentElement.open=false;
       }
-      let repeatFrom=null;
-      function stopPicking(){
+      let repeatFrom=null,copyPicking=false,copyFirst=null;
+      function stopPicking(){copyPicking=false;copyFirst=null;
         rangeEnd=null;continuation=false;$("spanOK").hidden=true;
         $("barPick").selectedIndex=bar;
         pad.querySelectorAll(".spanBar").forEach(node=>node.classList.remove("spanBar"));
@@ -3082,6 +3119,15 @@ body.printing{margin:0;padding:0}
       $("cancelRepeat").onclick=()=>choose("tap");
       function pickRepeatBar(i){
         if(i>=lengthWritten()){say("Elige un compás de la partitura escrita.");return}
+        if(copyPicking){
+          if(copyFirst===null){
+            copyFirst=i;pad.querySelector('svg[data-bar="'+i+'"]').classList.add("spanBar");
+            $("repeatStep").textContent="Último compás";say("Toca el mismo para copiar solo uno.");return;
+          }
+          const start=Math.min(copyFirst,i),end=Math.max(copyFirst,i);
+          choose("tap");$("copyStart").value=start;$("copyEnd").value=end;
+          copyHint();$("copyDialog").showModal();return;
+        }
         if(voltaPick){highlightSpan(i);return}
         if(placement){previewMark(i);return}
         if(repeatFrom===null){
@@ -3203,10 +3249,10 @@ body.printing{margin:0;padding:0}
       function pitch(step,r,i=bar,j=0){
         const n=({perc:30,fa:18,sol:30,do3:24,do4:22})[clefAt(r,i)]+step;
         const keyCount=writtenKey(r);
-        let shift=orderOf(keyCount).indexOf(n%7)<Math.abs(keyCount)?Math.sign(keyCount):0;
+        let shift=orderOf(keyCount).indexOf((n%7+7)%7)<Math.abs(keyCount)?Math.sign(keyCount):0;
         const track=score.bars[i][r];
         for(let k=j;k>=0;k--)if(track[k]?.v===step&&track[k].acc!=null){shift=track[k].acc;break}
-        return shift+12*(Math.floor(n/7)+1)+[0,2,4,5,7,9,11][n%7];
+        return shift+naturalMidi(n);
       }
       function describe(step,r,j=0){
         if(step==="rest"||step===null)return "Silencio";
@@ -3214,9 +3260,9 @@ body.printing{margin:0;padding:0}
         if(type()===3)return drumsByStep[step];
         if(type()===1)return "Negra";
         const degree=({perc:30,fa:18,sol:30,do3:24,do4:22})[clefAt(r,bar)]+step;
-        const natural=12*(Math.floor(degree/7)+1)+[0,2,4,5,7,9,11][degree%7];
+        const natural=naturalMidi(degree);
         const offset=pitch(step,r,bar,j)-natural;
-        return ["Do","Re","Mi","Fa","Sol","La","Si"][degree%7]+(offset>0?"♯":offset<0?"♭":score.bars[bar][r][j]?.acc===0?"♮":"")+Math.floor(degree/7);
+        return ["Do","Re","Mi","Fa","Sol","La","Si"][(degree%7+7)%7]+(offset>0?"♯":offset<0?"♭":score.bars[bar][r][j]?.acc===0?"♮":"")+Math.floor(degree/7);
       }
       let anchor=null,arcs=[],forward=new Map(),back=new Map(),smooth=new Set();
       const linking=()=>tool==="tie"||tool==="slur";
@@ -3304,14 +3350,14 @@ body.printing{margin:0;padding:0}
           const j=starts[k];
           out+=`<rect data-column="${j}" x="${left+k*space+1}" width="${space-2}" y="6" height="${height()-12}" rx="6" fill="${k%2?"#eff5fa":"#fff"}"/><text x="${X(j)}" y="17" fill="#516783" font-size="12" text-anchor="middle">${j%pulse()===0?1+j/pulse():"·"}</text>`;
         }
-        if(first&&!ensemble()&&rows()===2)out+=`<g transform="translate(1 280) scale(.15 .228)">${glyph("e000",0,0,1)}</g>`;
+        if(first&&!ensemble()&&rows()===2)out+=`<g transform="translate(1 ${bottom(1)}) scale(.15 ${(bottom(1)-bottom(0)+72)/1000})">${glyph("e000",0,0,1)}</g>`;
         lines.forEach((line,r)=>{
           if(!shown(r))return;
           const y=bottom(r), rhythm=type()===1;
           if(ensemble()&&first){
             const t=tracks[r],name=t.name.replace("Eufonio · Bombardino (clave de Fa)","Eufonio · Fa").replace("Eufonio Si♭ (clave de Sol)","Eufonio Si♭ · Sol")+(piano(t.id)?(t.clef==="fa"?" · Fa":" · Sol"):"");
-            out+='<text data-track="'+r+'" x="17" y="'+(y-112)+'" font-size="17" font-weight="bold" fill="#253c54">'+name+(t.clef==="perc"?"":" · "+shortKey(score.minor||0,writtenKey(r)))+'</text>';
-            if(piano(t.id)&&t.clef==="fa")out+='<g transform="translate(1 '+y+') scale(.15 .264)">'+glyph("e000",0,0,1)+'</g>';
+            out+='<text data-track="'+r+'" x="17" y="'+(y-112-9*(staffBoxes.find(s=>s.r===r).high-10))+'" font-size="17" font-weight="bold" fill="#253c54">'+name+(t.clef==="perc"?"":" · "+shortKey(score.minor||0,writtenKey(r)))+'</text>';
+            if(piano(t.id)&&t.clef==="fa")out+='<g transform="translate(1 '+y+') scale(.15 '+((y-bottom(r-1)+72)/1000)+')">'+glyph("e000",0,0,1)+'</g>';
           }
           if(!kit||!r)for(let j=0;j<5;j++)if(!rhythm||j===2)out+=path(`M${first?16:0} ${y-j*18}H${w}`,1);
           if(first&&!rhythm&&(!kit||!r))out+=type()===3||clefAt(r,index)==="perc"?glyph("e069",22,y-36):clefAt(r,index).startsWith("do")?glyph("e05c",19,y-(clefAt(r,index)==="do3"?36:54),.058):clefAt(r,index)==="fa"?glyph("e062",20,y-54,.065):glyph("e050",20,y-18,.064);
@@ -3331,7 +3377,7 @@ body.printing{margin:0;padding:0}
             const rest=step==="rest",yy=rest?y-(kit?r:4)*9:y-9*step;
             if(n.tuple&&n.pos===0){
               const endX=X(n.j+(n.tuple-1)*n.len)+13;
-              const mid=(x-13+endX)/2,ty=y-(kit?165:92);
+              const mid=(x-13+endX)/2,ty=y-(kit?165:Math.max(94,...line.slice(line.indexOf(n),line.indexOf(n)+n.tuple).map(o=>typeof o.v==="number"?9*o.v+19:0)));
               out+=path(`M${x-13} ${ty+7}v-7H${mid-11}M${mid+11} ${ty}H${endX}v7`,2)+`<text data-group="${n.tuple}" x="${mid}" y="${ty+6}" font-size="21" font-weight="bold" text-anchor="middle">${n.tuple}</text>`;
             }
             if(!rest&&!rhythm){
@@ -3364,7 +3410,8 @@ body.printing{margin:0;padding:0}
       $("orderBar").onclick=()=>edit(()=>{arrange(!ordering);refresh();if(!ordering)say("Edición activa")});
       $("perLine").onchange=()=>edit(()=>{score.perLine=+$("perLine").value;refresh();reveal()});
       function pages(root,print=false){
-        const count=score.perLine===5?5:4,lines=ensemble()?Math.max(1,Math.floor(1.25*360*count/(height()+45))):rows()===2||type()===3?4:7;
+        measureStaves();
+        const count=score.perLine===5?5:4,lines=Math.max(1,Math.min(rows()===2||type()===3?4:7,Math.floor(1.25*360*count/(height()+45))));
         geometry.length=0;rebuildLinks();root.replaceChildren();
         let leaf,line;
         const slots=print?lengthWritten():Math.ceil(score.bars.length/(count*lines))*count*lines;
@@ -3417,9 +3464,9 @@ body.printing{margin:0;padding:0}
         const {r,j,note,v}=selected,row=score.bars[bar][r],drum=type()===3;
         const reject=msg=>{refresh();say(msg)};
         if(dy){
-          if(v===null||type()===1)return reject("Esta figura solo se mueve en el tiempo.");
+          if(v===null||type()===1||ensemble()&&!pitched(r))return reject("Esta figura solo se mueve en el tiempo.");
           const next=v+dy;
-          if(next<(drum?0:-2)||next>(drum?drumsByStep.length-1:10))return reject("Límite del pentagrama.");
+          if(drum?(next<0||next>=drumsByStep.length):!inRange(next,r))return reject("Límite del pentagrama.");
           if(drum){
             const dst=score.bars[bar][next];
             if(note.tuple)return reject("Elige el instrumento antes de insertar el grupo.");
@@ -3456,6 +3503,8 @@ body.printing{margin:0;padding:0}
           selected.j=dest;selected.note=row[dest];
         }
         refresh();
+        const grip=$("noteGrip")?.getBoundingClientRect(),view=pad.getBoundingClientRect();
+        if(grip&&dy&&(grip.top<view.top||grip.bottom>view.bottom))pad.scrollTop+=(grip.top+grip.bottom-view.top-view.bottom)/2;
         say((selected.v===null?"Silencio":describe(selected.v,r,selected.j))+" · Compás "+(bar+1));
       }
       $("arrows").onclick=e=>{
@@ -3728,7 +3777,7 @@ body.printing{margin:0;padding:0}
       }
       function writeAt(slot,y){
         const step=type()===3&&kitChoice()>=0?kitChoice():type()===1||ensemble()&&tracks[slot.r].clef==="perc"?4:Math.round((bottom(slot.r)-y)/9);
-        if(step<(type()===3?0:-2)||step>(type()===3?drumsByStep.length-1:10)){say("Acércate al pentagrama e inténtalo otra vez.");return}
+        if(type()===3?(step<0||step>=drumsByStep.length):!inRange(step,slot.r)){say("Acércate al pentagrama e inténtalo otra vez.");return}
         put(type()===3?{...slot,r:step}:slot,step);
       }
       const pad=$("staff");
@@ -3831,6 +3880,117 @@ body.printing{margin:0;padding:0}
         $("redoNote").disabled=!redo.length;
         for(const label of $("playOptions").querySelectorAll("label"))label.hidden=$("scope").value!=="range";
       }
+      const copyLabel=r=>ensemble()?tracks[r].name+(piano(tracks[r].id)?(tracks[r].clef==="fa"?" · Fa":" · Sol"):""):type()===2?(r?"Piano · Fa":"Piano · Sol"):type()===3?drumsByStep[r]:type()===1?"Ritmo":"Melodía";
+      const voiceShift=r=>ensemble()?tracks[r].shift:0;
+      function spell(midi,r,i,context){
+        const key=writtenKey(r),base=clefBase(r,i);
+        let best;
+        for(let d=-7;d<=67;d++){
+          const acc=midi-naturalMidi(d);
+          if(Math.abs(acc)>1)continue;
+          const staffAcc=orderOf(key).indexOf((d%7+7)%7)<Math.abs(key)?Math.sign(key):0;
+          const cost=acc===staffAcc?0:acc===0?1:Math.sign(acc)===(key<0?-1:1)?2:3;
+          if(!best||cost<best.cost)best={cost,v:d-base,acc,staffAcc};
+        }
+        if(!best)throw Error("La nota queda fuera del registro del editor.");
+        const {v,acc,staffAcc}=best,explicit=acc!==(context.get(v)??staffAcc);
+        context.set(v,acc);
+        return explicit?{v,acc}:{v};
+      }
+      function copyChoices(){
+        const choices=score.bars[0].map((_,r)=>new Option(copyLabel(r),r));
+        if(choices.length>1)choices.unshift(new Option(ensemble()?"Score completo":"Todos los pentagramas",-1));
+        if(ensemble())tracks.forEach((t,r)=>{
+          if(piano(t.id)&&t.clef==="sol")choices.push(new Option(t.name+" · Ambas manos","p"+r));
+        });
+        return choices;
+      }
+      function copyRows(id){
+        if(id==="-1")return score.bars[0].map((_,r)=>r);
+        return id.startsWith("p")?[+id.slice(1),+id.slice(1)+1]:[+id];
+      }
+      function destinations(){
+        const src=$("copySource").value;
+        $("copyTarget").replaceChildren(...copyChoices().filter(o=>src==="-1"?o.value===src:o.value!=="-1"&&o.value.startsWith("p")===src.startsWith("p")));
+        $("copyTarget").value=src;copyHint();
+      }
+      function copyHint(){
+        const first=+$("copyStart").value,last=+$("copyEnd").value;
+        if(last<first)$("copyEnd").value=first;
+        const n=+$("copyEnd").value-first+1;
+        if($("copyTarget").value!==$("copySource").value)$("pasteAt").value=first;
+        else $("pasteAt").value=first+n;
+        previewCopy();
+      }
+      function previewCopy(){
+        const n=+$("copyEnd").value-+$("copyStart").value+1,to=+$("pasteAt").value;
+        $("copyMsg").textContent=n<1?"Revisa el intervalo.":"Destino · "+(n===1?"Compás "+(to+1):"Compases "+(to+1)+" a "+(to+n))+(to+n>score.bars.length?" · Se añadirán compases":"");
+      }
+      $("copyBars").onclick=()=>edit(()=>{
+        const count=Math.max(1,lengthWritten());
+        const choices=n=>Array.from({length:n},(_,i)=>new Option("Compás "+(i+1),i));
+        for(const id of ["copyStart","copyEnd"]){
+          $(id).replaceChildren(...choices(count));$(id).value=Math.min(count-1,bar);
+        }
+        $("pasteAt").replaceChildren(...choices(count+1));
+        $("copySource").replaceChildren(...copyChoices());
+        $("copySource").value=moveActive()?selected.r:ensemble()?(part<0?-1:visible.length===2?"p"+visible[0]:visible[0]):type()===2?-1:type()===3?kitChoice():0;
+        destinations();$("copyDialog").showModal();
+      });
+      $("copySource").onchange=destinations;
+      for(const id of ["copyStart","copyEnd","copyTarget"])$(id).onchange=copyHint;
+      $("pasteAt").onchange=previewCopy;
+      $("pickCopy").onclick=()=>{
+        $("copyDialog").close();choose("repeat");copyPicking=true;
+        $("arrange").hidden=true;$("repeatHint").hidden=false;
+        $("repeatStep").textContent="Primer compás";say("Toca el primero y luego el último.");
+      };
+      $("copyCancel").onclick=()=>$("copyDialog").close();
+      $("pasteBars").onclick=()=>{
+        const a=+$("copyStart").value,b=+$("copyEnd").value,to=+$("pasteAt").value;
+        const src=copyRows($("copySource").value),dst=copyRows($("copyTarget").value);
+        const fail=msg=>{$("copyMsg").textContent=msg};
+        if(a>b||a===to&&src.every((r,k)=>r===dst[k]))return fail("Elige otro compás o instrumento.");
+        if(!score.bars.slice(a,b+1).some(bar=>src.some(r=>bar[r].some(Boolean))))return fail("Esa selección está vacía.");
+        const ids=new Map(),changes=[];
+        try{
+          for(let i=a;i<=b;i++)src.forEach((r,k)=>{
+            const t=dst[k],index=to+i-a,context=new Map();
+            const row=score.bars[i][r].map((note,j)=>{
+              if(!note)return null;
+              const n={...note};
+              if(n.uid){n.uid=crypto.randomUUID();ids.set(note.uid,n.uid)}
+              if(typeof n.v==="number"){
+                if(type()===3)n.v=t;
+                else if(pitched(t)&&pitched(r)){
+                  if(voiceShift(t)!==voiceShift(r)||clefAt(r,i)!==clefAt(t,index)){
+                    const midi=pitch(n.v,r,i,j)-voiceShift(r)+voiceShift(t);
+                    delete n.acc;Object.assign(n,spell(midi,t,index,context));
+                  }
+                }else if(t!==r){n.v=4;delete n.acc}
+              }
+              return n;
+            });
+            changes.push({index,t,row});
+          });
+        }catch(e){return fail(e.message)}
+        if(changes.some(c=>score.bars[c.index]?.[c.t].some(Boolean))&&!confirm("El destino ya tiene música. ¿Reemplazar los compases seleccionados? Puedes deshacer."))return;
+        remember();
+        for(const {index,t,row} of changes){
+          for(const n of row)if(n)for(const link of ["tie","slur"])if(n[link]){
+            if(ids.has(n[link]))n[link]=ids.get(n[link]);else delete n[link];
+          }
+          while(score.bars.length<=index)score.bars.push(blank());
+          score.bars[index][t]=row;
+        }
+        if(to+b-a>=score.bars.length-1)score.pending=false;
+        $("copyDialog").close();bar=to;
+        if(ensemble()&&part!==-1){
+          part=$("copyTarget").value==="-1"?-1:tracks[dst[0]].id;layout();optionsForParts();
+        }
+        if(type()===3)$("kitChoice").value=dst.length===1?dst[0]:-1;
+        choose("tap");reveal();say("Copia lista · Compás "+(to+1)+" · Puedes deshacer.");
+      };
       function jump(i){
         edit(()=>{bar=i;selected=null;refresh();reveal();say("Compás "+(bar+1))});
       }
@@ -3893,7 +4053,7 @@ body.printing{margin:0;padding:0}
         const p={x:u*width,y:v*height()};
         if(p.y<21||p.x<startX(bar)||p.x>=width)return;
         if(p.x>=width-22&&lastSlot){commitInk();return}
-        const slot={j:columns[Math.min(columns.length-1,Math.floor((p.x-startX(bar))*columns.length/(width-startX(bar)-12)))],r:ensemble()?visible[Math.min(visible.length-1,Math.floor(p.y/192))]:rows()===2&&p.y>166?1:0};
+        const slot={j:columns[Math.min(columns.length-1,Math.floor((p.x-startX(bar))*columns.length/(width-startX(bar)-12)))],r:staffAt(p.y)};
         if(type()===3){
           const touched=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-drum]");
           slot.r=kitChoice()>=0?kitChoice():Math.max(0,Math.min(drumsByStep.length-1,Math.round((bottom(0)-p.y)/9)));
