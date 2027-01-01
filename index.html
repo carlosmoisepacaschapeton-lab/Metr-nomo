@@ -850,7 +850,7 @@ body.printing{margin:0;padding:0}
 #reading #types button{flex:auto;min-width:0;font-size:clamp(10px,3vw,13px);padding:2px}
 #ensembleRow,#setupDialog>div:not(#roster),#roster>div,#setupDialog label{display:flex;gap:4px;align-items:center}
 #ensembleRow{background:#10223b;padding:3px}
-#ensembleRow select,#setupDialog select,#roster span,#staffCount{flex:1;min-width:0}
+#ensembleRow select,#setupDialog select,#roster span{flex:1;min-width:0}
 #reading #setupDialog{overflow:auto;margin:auto;background:#10223b;color:white;width:min(96vw,490px);border:1px solid #496884;border-radius:14px;padding:12px;max-height:94dvh}
 #setupDialog[open]{display:flex;flex-direction:column;gap:8px}
 #setupDialog::backdrop{background:#030915bf}
@@ -862,14 +862,18 @@ body.printing{margin:0;padding:0}
 #reading #includePart{flex:0 0 71px}
 #reading #roster .openSolo{flex:1;text-align:left;white-space:normal;background:transparent;border:none;color:#c8e7ff}
 #reading .removePart{color:#ffaba9;font-size:21px}
-#reading #instrumentDialog{margin:auto;padding:12px;border:1px solid #496884;border-radius:15px;background:#10223b;color:white;width:min(96vw,490px);height:88dvh}
-#instrumentDialog[open]{display:flex;flex-direction:column;gap:8px}
-#instrumentDialog>div{display:flex;gap:6px;align-items:center}
-#instrumentDialog strong,#family{flex:1;min-width:0}
-#reading #instrumentList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:auto;overscroll-behavior:contain}
-#reading #instrumentList button{height:100%;min-height:52px;display:flex;align-items:center;justify-content:space-between;text-align:left;gap:3px}
-#instrumentList b,#addedMsg{color:#79ead8}
-#reading #doneGallery,#reading #openGallery{background:#7ce3d8;color:#082032;font-weight:bold;flex:none}
+#reading #setupDialog>div:not(#instrumentList):not(#roster){flex:none}#reading #setupDialog{height:min(92dvh,760px)}
+#setupDialog #searchPart{width:44%}
+#reading #setupDialog #instrumentList,#reading #roster{flex:1;min-height:105px;overflow:auto;overscroll-behavior:contain;display:block}
+#reading #setupDialog [hidden]{display:none!important}
+#reading .pickLine{display:flex;gap:4px;margin-bottom:5px}
+#reading .pickLine button{min-height:44px;font-size:14px}
+#reading .pickLine button:first-child{flex:0 0 44px;font-size:22px}
+#reading #setupDialog .pickLine button:last-child{flex:1;display:flex;align-items:center;justify-content:space-between;white-space:normal;text-align:left;padding:5px 10px}
+#reading .pickLine b{white-space:pre;color:#81eddf;font-size:16px}
+#reading .pickLine[data-chosen=true] button{background:#124549;border-color:#5bcdc1}
+#reading #showBank,#reading #showList{flex:1}
+#reading #setupDialog button[aria-pressed=true]{background:#8acbff;color:#08182b;font-weight:700}
 #reading #ensembleRow button{font-size:11px;flex:none;padding:3px}
 #reading #partView{font-size:12px;padding:2px}
 #reading #partQty{width:82px;flex:none}
@@ -973,16 +977,13 @@ body.printing{margin:0;padding:0}
 <dialog id="setupDialog" aria-label="Instrumentos del score">
  <select id="templateSet" aria-label="Plantillas de score" style="flex:none"><option value="">Plantillas de score…</option><option value="sym">Orquesta sinfónica</option><option value="jazz">Jazz · conjunto pequeño</option><option value="big">Jazz · Big band</option></select>
  <label>Tono real <select id="realMode" aria-label="Modo"><option value="0">Mayor</option><option value="1">Menor</option></select><select id="realKey" aria-label="Tonalidad real"></select></label>
- <button id="openGallery">＋ Añadir instrumentos</button>
- <div><small id="staffCount"></small><button id="clearParts">Vaciar lista</button></div>
- <small>Toca un nombre para editar solo su parte.</small><div id="roster"></div>
+ <div><button id="showBank">Instrumentos</button><button id="showList">Mis partes</button></div>
+ <div id="pickFilters"><select id="family" aria-label="Familia"><option value="">Todas las familias</option></select><input id="searchPart" type="search" placeholder="Buscar…" aria-label="Buscar instrumento"></div>
+ <div id="instrumentList"></div>
+ <div id="partTools" hidden><small>Toca un nombre para abrir su parte.</small><button id="clearParts">Vaciar lista</button></div>
+ <div id="roster" hidden></div>
+ <small id="staffCount" role="status"></small>
  <div><button id="cancelSetup">Cancelar</button><button id="applySetup">Score general</button></div>
- </dialog>
- <dialog id="instrumentDialog" aria-label="Galería de instrumentos">
- <div><strong>Instrumentos</strong><button id="doneGallery">Listo</button></div>
- <input id="searchPart" type="search" placeholder="Buscar por nombre" aria-label="Buscar instrumento">
- <div><select id="family" aria-label="Familia"><option value="">Todas las familias</option></select><select id="partQty" aria-label="Voces a agregar"><option value="1">1 voz</option><option value="2">2 voces</option><option value="3">3 voces</option><option value="4">4 voces</option></select></div>
- <small id="addedMsg" role="status"></small><div id="instrumentList"></div>
  </dialog><dialog id="book">
   <div class="line"><h3>Mis partituras</h3><button onclick="this.closest('dialog').close()">Cerrar</button></div>
     <div class="line"><input id="scoreName" maxlength="70" placeholder="Nombre del ejercicio" aria-label="Nombre del ejercicio"></div>
@@ -2463,7 +2464,7 @@ body.printing{margin:0;padding:0}
         });
         if(!proposed.length)list.textContent="Elige una plantilla o añade instrumentos.";
         $("applySetup").disabled=!proposed.length;
-        $("staffCount").textContent=staffCount(proposed)+" de 32 pentagramas";
+        $("staffCount").textContent=staffCount(proposed)+" de 32 pentagramas";$("showList").textContent="Mis partes ("+proposed.length+")";filterBank();
       }
       const staffCount=ids=>ids.length+ids.filter(piano).length;
       function family([name,,clef]){
@@ -2494,28 +2495,41 @@ body.printing{margin:0;padding:0}
           const base=bankEntries.find(e=>e.name===name).id;
           return base+(names.indexOf(name)===names.lastIndexOf(name)?0:1000*names.slice(0,i+1).filter(n=>n===name).length);
         });
-        proposed=ids;showRoster();$("templateSet").value="";
+        proposed=ids;showRoster();panel(true);$("templateSet").value="";
       };
       function filterBank(){
         const clean=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replaceAll("♭","b");
         const q=clean($("searchPart").value.trim()),f=$("family").value;
         const found=bankEntries.filter(o=>(!f||o.family===f||f==="jazz"&&jazzDrums.includes(o.name))&&[...o.words,o.family].some(w=>clean(w).includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"es"));
+        if(!q&&!f){
+          const priority=[0,2,3,1,4,5,6,7,8,14,15,16,18,19];
+          const rank=o=>priority.includes(o.id)?priority.indexOf(o.id):999;
+          found.sort((a,b)=>rank(a)-rank(b));
+        }
         const grid=$("instrumentList");
         grid.replaceChildren(...found.map(({name,id})=>{
-          const b=document.createElement("button");
-          b.dataset.id=id;b.textContent=name;
-          const quantity=proposed.filter(x=>x%1000===id).length;
-          const badge=document.createElement("b");badge.textContent=quantity?"✓ "+quantity:"＋";
-          b.append(badge);b.onclick=()=>addInstrument(id);return b;
+          const line=document.createElement("div"),plus=document.createElement("button"),minus=document.createElement("button");
+          const count=proposed.filter(x=>x%1000===id).length;
+          line.className="pickLine";line.dataset.chosen=!!count;
+          plus.dataset.id=id;plus.textContent=name;plus.setAttribute("aria-label","Añadir "+name);
+          const badge=document.createElement("b");badge.textContent=(count?count+"  ":"")+"＋";
+          plus.append(badge);plus.onclick=()=>addInstrument(id);
+          minus.textContent="−";minus.setAttribute("aria-label","Quitar "+name);minus.disabled=!count;
+          minus.onclick=()=>{
+            proposed.splice(proposed.findLastIndex(x=>x%1000===id),1);
+            showRoster();
+          };
+          line.append(minus,plus);return line;
         }));
         if(!found.length)grid.textContent="Sin resultados. Prueba otra familia o nombre.";
       }
-      $("openGallery").onclick=()=>{
-        $("family").value="";$("searchPart").value="";$("partQty").value="1";
-        $("addedMsg").textContent="Toca un instrumento para añadirlo.";filterBank();
-        $("instrumentDialog").showModal();$("instrumentList").scrollTop=0;
-      };
-      $("doneGallery").onclick=()=>{$("instrumentDialog").close();$("roster").scrollTop=$("roster").scrollHeight};
+      function panel(parts){
+        $("pickFilters").hidden=$("instrumentList").hidden=parts;
+        $("roster").hidden=$("partTools").hidden=!parts;
+        $("showList").setAttribute("aria-pressed",parts);$("showBank").setAttribute("aria-pressed",!parts);
+      }
+      $("showList").onclick=()=>panel(true);
+      $("showBank").onclick=()=>panel(false);
       function fillTonic(k){
         const m=+$("realMode").value;
         $("realKey").replaceChildren(...[0,1,2,3,4,5,6,7,-1,-2,-3,-4,-5,-6,-7].map(v=>new Option(keys[m][v<0?7-v:v]+(v?" · "+Math.abs(v)+(v<0?"♭":"♯"):""),v)));
@@ -2530,20 +2544,21 @@ body.printing{margin:0;padding:0}
       $("family").onchange=()=>{$("searchPart").value="";filterBank()};
       $("searchPart").oninput=filterBank;
       function addInstrument(id){
-        const n=+$("partQty").value;
+        const n=1;
         const current=proposed.filter(x=>x%1000===id);
-        if(current.length+n>4||staffCount(proposed)+n*(piano(id)?2:1)>32){$("addedMsg").textContent="Máximo 4 voces por instrumento y 32 pentagramas.";return}
+        if(current.length+n>4||staffCount(proposed)+n*(piano(id)?2:1)>32){$("staffCount").textContent="Máximo 4 voces y 32 pentagramas.";return}
         if(current.includes(id))proposed[proposed.indexOf(id)]=id+1000;
         for(let k=0;k<n;k++){
           if(!current.length&&n===1)proposed.push(id);
           else proposed.push([1,2,3,4].map(j=>1000*j+id).find(x=>!proposed.includes(x)));
         }
-        $("addedMsg").textContent="Añadido · "+catalog[id][0]+" × "+n;
-        $("partQty").value="1";showRoster();filterBank();
+        showRoster();
       }
       $("clearParts").onclick=()=>{proposed=[];showRoster()};
       $("setupScore").onclick=()=>edit(()=>{
-        proposed=roster.slice();showRoster();
+        $("family").value="";$("searchPart").value="";
+        proposed=score.freshScore&&!score.bars.some(b=>b.some(row=>row.some(Boolean)))?[]:roster.slice();
+        showRoster();panel(false);$("instrumentList").scrollTop=0;
         $("realMode").value=score.minor||0;fillTonic(fifths());
         $("setupDialog").showModal();
       });
@@ -2556,7 +2571,7 @@ body.printing{margin:0;padding:0}
         if(score.bars.some(b=>b.some((row,r)=>!proposed.includes(old[r].id)&&row.some(Boolean)))&&!confirm("¿Quitar las partes con música que retiraste de la lista?"))return;
         const changed=proposed.join()!==roster.join();
         if(changed){undo=[];redo=[]}else remember();
-        score.roster=roster=proposed.slice();part=view;layout();
+        delete score.freshScore;score.roster=roster=proposed.slice();part=view;layout();
         score.bars=score.bars.map(b=>tracks.map(t=>b[old.findIndex(o=>o.id===t.id&&o.clef===t.clef)]||Array(ticks()).fill(null)));
         score.minor=+$("realMode").value;score.fifths=+$("realKey").value;
         $("setupDialog").close();optionsForParts();zoom=1;choose("tap");reveal();
@@ -3548,7 +3563,7 @@ body.printing{margin:0;padding:0}
         if(ensemble()){
           roster=drafts.get(key())?.roster||roster;part=-1;layout();optionsForParts();
         }
-        if(!drafts.has(key()))drafts.set(key(),{bars:[blank()],title:"",tempo:80,...(ensemble()?{roster:roster.slice()}:{})});
+        if(!drafts.has(key()))drafts.set(key(),{bars:[blank()],title:"",tempo:80,...(ensemble()?{roster:roster.slice(),freshScore:true}:{})});
         anchor=null;$("acc").hidden=type()===1||type()===3;$("acc").setAttribute("aria-pressed",false);if(linking()||tool==="acc"){tool="tap";$("tap").setAttribute("aria-pressed",true);for(const id of ["tie","slur"])$(id).setAttribute("aria-pressed",false)}score=drafts.get(key());
         // Split legacy chords into parallel timelines without modifying saved originals.
         if(type()===3)score.bars=score.bars.map(b=>{
