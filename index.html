@@ -895,6 +895,10 @@ body.printing{margin:0;padding:0}
 #reading #rangeModes button{min-width:0;font-size:11px}
 #reading #copyDialog [hidden]{display:none!important}
 @media(max-height:520px){#rangeTools{max-height:85px;overflow:auto}}
+#clipMenu{position:fixed;z-index:1000;background:#11283f;border:1px solid #467198;border-radius:10px;padding:5px;display:grid;gap:3px;box-shadow:0 6px 24px #0006}
+#reading #quickPaste:not(:disabled){background:#77e3d6;color:#09273c;font-weight:bold}
+#reading #advancedCopy{flex:0 0 36px}
+#reading #rangeInfo{font-size:11px}
 </style><main id="reading" hidden>
  <div class="line icons">
   <button aria-label="Volver al metrónomo" onclick="mode(0)">‹</button>
@@ -915,7 +919,7 @@ body.printing{margin:0;padding:0}
       <button id="eraseNote"><svg viewBox="0 0 24 24"><path d="M3 14L14 3l7 7-11 11H8zM8 9l7 7M9 21h12"/></svg>Borrar</button>
       <button id="move"><svg viewBox="0 0 24 24"><path d="M2 12h20M12 2v20M9 5l3-3 3 3M5 9l-3 3 3 3M19 9l3 3-3 3M9 19l3 3 3-3"/></svg>Mover</button>
     </div>
- <button id="copyBars" style="width:100%;margin-top:3px">⧉ Copiar</button><button id="patternsBtn" style="width:100%;font-weight:700;margin-top:3px">Patrones</button><div id="values" aria-label="Duraciones">
+ <button id="copyBars" style="width:100%;margin-top:3px">Seleccionar</button><button id="quickPaste" style="width:100%;margin-top:3px" disabled>Pegar</button><button id="patternsBtn" style="width:100%;font-weight:700;margin-top:3px">Patrones</button><div id="values" aria-label="Duraciones">
    <span>Notas</span><div id="noteValues" role="group" aria-label="Notas"></div>
    <span>Silencios</span><div id="restValues" role="group" aria-label="Silencios"></div>
  </div>
@@ -934,9 +938,9 @@ body.printing{margin:0;padding:0}
     <button id="smaller" aria-label="Alejar">−</button><button id="scale" aria-label="Restablecer tamaño">100%</button><button id="larger" aria-label="Acercar">+</button>
    </div>
    <section hidden id="rangeTools">
-<div id="rangeModes"><button data-mode="beat">Tiempo</button><button data-mode="bar">Compás</button><button data-mode="line">Línea</button><button data-mode="page">Hoja</button></div>
+<select id="rangeSource" aria-label="Parte para copiar" style="width:100%"></select><div id="rangeModes"><button data-mode="beat">Tiempo</button><button data-mode="bar">Compás</button><button data-mode="line">Línea</button><button data-mode="page">Hoja</button></div>
 <div id="rangeStrip"></div>
-<div><button id="exitRange" aria-label="Cancelar selección">×</button><small id="rangeInfo"></small><button id="continueCopy">Copiar →</button></div>
+<div><button id="exitRange" aria-label="Cancelar selección">×</button><small id="rangeInfo"></small><button id="advancedCopy" aria-label="Opciones avanzadas">⋯</button><button id="continueCopy">Copiar</button></div>
 </section>
 <div hidden id="repeatHint" style="background:#123450;color:white;display:flex;align-items:center;justify-content:space-between;padding:3px;font-size:12px"><span id="repeatStep"></span><button id="spanOK" hidden style="background:#80e6dc;color:#112233;min-height:32px;padding:2px;font-size:12px">Vueltas</button><button hidden id="putMark" style="min-height:32px;padding:2px;font-size:11px;background:#83eadb;color:#102334">Aplicar</button><button id="cancelRepeat" style="min-height:32px">Cancelar</button></div>
 <div id="arrange"><select id="clef" aria-label="Clave de melodía" style="flex:0 0 61px"><option value="sol">Sol</option><option value="fa">Fa</option><option value="do3">Do 3ª</option><option value="do4">Do 4ª</option></select><select id="perLine" aria-label="Compases por fila"><option value="4">4 por fila</option><option value="5">5 por fila</option></select><button id="orderBar" aria-pressed="false">Ordenar</button></div>
@@ -1006,7 +1010,7 @@ body.printing{margin:0;padding:0}
  <div id="roster" hidden></div>
  <small id="staffCount" role="status"></small>
  <div><button id="cancelSetup">Cancelar</button><button id="applySetup">Score general</button></div>
- </dialog><dialog id="copyDialog" aria-label="Copiar compases">
+ </dialog><div id="clipMenu" hidden><button id="menuSelect">Seleccionar</button><button id="menuCopy">Copiar</button><button id="menuPaste">Pegar</button></div><dialog id="copyDialog" aria-label="Copiar compases">
 <strong id="copySummary"></strong>
 <label>Origen<select id="copySource"></select></label>
 <label>Destino<select id="copyTarget"></select></label>
@@ -3122,7 +3126,7 @@ body.printing{margin:0;padding:0}
       function stopPicking(){
         $("rangeTools").hidden=true;
         pad.querySelectorAll(".copyTint").forEach(n=>n.remove());
-        pastePicking=false;copyPicking=false;copyFirst=null;
+        quick=false;pastePicking=false;copyPicking=false;copyFirst=null;
         rangeEnd=null;continuation=false;$("spanOK").hidden=true;
         $("barPick").selectedIndex=bar;
         pad.querySelectorAll(".spanBar").forEach(node=>node.classList.remove("spanBar"));
@@ -4000,11 +4004,107 @@ body.printing{margin:0;padding:0}
       function startRange(){
         $("copyDialog").close();choose("repeat");copyPicking=true;
         $("arrange").hidden=true;$("rangeTools").hidden=false;
+        $("rangeSource").replaceChildren(...copyChoices());
+        $("rangeSource").value=$("copySource").value;$("rangeSource").hidden=$("rangeSource").length===1;
         focusBar=Math.min(bar,Math.max(0,lengthWritten()-1));setRangeMode("bar");
       }
       $("rangeModes").onclick=e=>{if(e.target.dataset.mode)setRangeMode(e.target.dataset.mode)};
       $("exitRange").onclick=()=>choose("tap");
-      $("continueCopy").onclick=()=>{choose("tap");copyHint();$("copyDialog").showModal()};
+      // The internal clipboard owns its events and concert pitches, independent of the live score.
+      let clip=null,quick=false;
+      function capture(){
+        if(!copyPicking||!lengthWritten())return;
+        const src=copyRows($("copySource").value),data=[];
+        let any=false;
+        for(const r of src){
+          const events=[];
+          for(let i=Math.floor(startTick/ticks());i*ticks()<endTick;i++){
+            const row=score.bars[i][r];
+            for(let j=0;j<row.length;j++){
+              const note=row[j];if(!note)continue;
+              const pos=i*ticks()+j,lo=pos-(note.pos||0)*note.len,hi=lo+(note.tuple||1)*note.len;
+              if(lo<startTick&&hi>startTick||lo<endTick&&hi>endTick){
+                $("rangeInfo").textContent="Amplía el intervalo";say("La selección corta una figura o grupo.");return;
+              }
+              if(pos<startTick||pos>=endTick)continue;
+              any=true;
+              const melodic=pitched(r)&&typeof note.v==="number";
+              events.push({offset:pos-startTick,note:structuredClone(note),
+                real:melodic?pitch(note.v,r,i,j)-voiceShift(r):null,
+                degree:melodic?clefBase(r,i)+note.v-4*writtenKey(r):null});
+            }
+          }
+          data.push(events);
+        }
+        if(!any){$("rangeInfo").textContent="Selección vacía";return}
+        clip={data,len:endTick-startTick,span:partial(),meter:meter(),label:rangeText(),
+          pair:$("copySource").value.startsWith("p")||type()===2&&src.length===2,
+          names:src.map(copyLabel)};
+        choose("tap");$("quickPaste").disabled=false;
+        $("quickPaste").title=clip.label;
+        say("Copiado · "+clip.label+" · Elige tu parte y pulsa Pegar.");
+      }
+      function beginPaste(){
+        if(!clip)return say("Primero selecciona y copia.");
+        if(clip.meter!==meter())return say("La copia está en "+clip.meter+". Elige ese compás.");
+        choose("repeat");pastePicking=quick=true;
+        $("arrange").hidden=true;$("repeatHint").hidden=false;
+        $("repeatStep").textContent=clip.span?"Toca un tiempo":"Toca un compás";
+        say(clip.label+" · Toca el lugar donde quieres pegar.");
+      }
+      function targetAt(svg,x,y){
+        const rect=svg.getBoundingClientRect();
+        return {index:Number(svg.dataset.bar??svg.dataset.guide),beat:beatAt(svg,x),
+          r:type()===3?(kitChoice()>=0?kitChoice():Math.max(0,Math.min(drumsByStep.length-1,Math.round((bottom(0)-(y-rect.top)*height()/rect.height)/9)))):staffAt((y-rect.top)*height()/rect.height)};
+      }
+      function dropAt({index,beat,r}){
+        if(!clip||clip.meter!==meter())return say("Selecciona el compás de "+(clip?.meter||"origen"));
+        let dst=[r];
+        if(clip.pair){
+          if(ensemble()&&piano(tracks[r].id))dst=tracks.map((t,k)=>t.id===tracks[r].id?k:-1).filter(k=>k>=0);
+          else if(type()===2)dst=[0,1];
+          else return say("Copiaste ambas manos. Elige un piano o selecciona solo una mano.");
+        }else if(clip.data.length>1){
+          dst=score.bars[0].map((_,i)=>i);
+          if(dst.length!==clip.data.length||dst.some(i=>copyLabel(i)!==clip.names[i]))return say("Elige la misma agrupación o copia una sola parte.");
+        }
+        pasteClip(index,clip.span?beat:0,dst);
+      }
+      $("continueCopy").onclick=capture;
+      $("advancedCopy").onclick=()=>{choose("tap");copyHint();$("copyDialog").showModal()};
+      $("quickPaste").onclick=()=>edit(beginPaste);
+      $("rangeSource").onchange=()=>{$("copySource").value=$("rangeSource").value;destinations();lightRange()};
+      let menuTarget=null;
+      const menu=$("clipMenu");
+      pad.addEventListener("contextmenu",e=>{
+        const svg=e.target.closest("#scorePaper svg");if(!svg||running)return;
+        e.preventDefault();menuTarget=targetAt(svg,e.clientX,e.clientY);
+        $("menuPaste").disabled=!clip;$("menuCopy").disabled=!copyPicking&&menuTarget.index>=lengthWritten();
+        menu.hidden=false;menu.style.left=Math.max(0,Math.min(innerWidth-menu.offsetWidth-6,e.clientX))+"px";
+        menu.style.top=Math.max(0,Math.min(innerHeight-menu.offsetHeight-6,e.clientY))+"px";
+      });
+      document.addEventListener("pointerdown",e=>{if(!menu.contains(e.target))menu.hidden=true},true);
+      function menuSelect(){
+        menu.hidden=true;
+        if(menuTarget.index>=lengthWritten())return;
+        $("copyBars").click();
+        if(ensemble()||type()===2||type()===3){
+          $("rangeSource").value=menuTarget.r;$("rangeSource").onchange();
+        }
+        markCopy(menuTarget.index,0);
+      }
+      $("menuSelect").onclick=menuSelect;
+      $("menuCopy").onclick=()=>{menu.hidden=true;if(!copyPicking)menuSelect();capture()};
+      $("menuPaste").onclick=()=>{menu.hidden=true;edit(()=>dropAt(menuTarget))};
+      document.addEventListener("keydown",e=>{
+        if($("reading").hidden||running||document.querySelector("dialog[open]")||e.target.closest("input,textarea,[contenteditable=true]"))return;
+        if(e.key==="Escape"){menu.hidden=true;if(quick||copyPicking)choose("tap");return}
+        if(!e.ctrlKey&&!e.metaKey||e.altKey)return;
+        const k=e.key.toLowerCase();
+        if(k==="c"&&copyPicking){e.preventDefault();capture()}
+        if(k==="v"&&clip){e.preventDefault();$("quickPaste").click()}
+      });
+
       function destinations(){
         const src=$("copySource").value;
         $("copyTarget").replaceChildren(...copyChoices().filter(o=>src==="-1"?o.value===src:o.value!=="-1"&&o.value.startsWith("p")===src.startsWith("p")));
@@ -4082,14 +4182,16 @@ body.printing{margin:0;padding:0}
       };
       $("pickCopy").onclick=startRange;
       $("copyCancel").onclick=()=>$("copyDialog").close();
-      $("pasteBars").onclick=()=>{
-        const a=+$("copyStart").value,b=+$("copyEnd").value,to=+$("pasteAt").value-1;
-        const src=copyRows($("copySource").value),dst=copyRows($("copyTarget").value);
-        const fail=msg=>{$("copyMsg").textContent=msg};
+      $("pasteBars").onclick=()=>pasteClip();
+      function pasteClip(targetIndex,beat,destination){
+        const direct=!!destination;
+        const a=+$("copyStart").value,b=+$("copyEnd").value,to=direct?targetIndex:+$("pasteAt").value-1;
+        const src=direct?clip.data.map((_,i)=>i):copyRows($("copySource").value),dst=destination||copyRows($("copyTarget").value);
+        const fail=msg=>{if(direct){say(msg);$("repeatStep").textContent=msg}else $("copyMsg").textContent=msg};
         if(!Number.isInteger(to)||to<0||to>=Math.max(512,score.bars.length+128))return fail("Revisa el compás de destino.");
-        if(a>b)return fail("Elige el último compás.");
-        const len=endTick-startTick,dest=to*ticks()+(partial()?+$("pasteBeat").value*pulse():0);
-        if(dest===startTick&&src.every((r,k)=>r===dst[k]))return fail("Elige otro tiempo, compás o instrumento.");
+        if(!direct&&a>b)return fail("Elige el último compás.");
+        const len=direct?clip.len:endTick-startTick,dest=to*ticks()+(direct?beat*pulse():partial()?+$("pasteBeat").value*pulse():0);
+        if(!direct&&dest===startTick&&src.every((r,k)=>r===dst[k]))return fail("Elige otro tiempo, compás o instrumento.");
         const ids=new Map(),changes=[];
         let occupied=false,any=false;
         const cuts=(note,j,lo,hi)=>{
@@ -4099,7 +4201,13 @@ body.printing{margin:0;padding:0}
         try{
           src.forEach((r,k)=>{
             const t=dst[k],events=new Map();
-            for(let i=a;i<=b;i++)score.bars[i][r].forEach((note,j)=>{
+            if(direct){
+              for(const ev of clip.data[k]){
+                const p=dest+ev.offset;
+                if(cuts(ev.note,p,Math.floor(p/ticks())*ticks(),(Math.floor(p/ticks())+1)*ticks()))throw Error("El grupo cruza la barra. Prueba otro tiempo.");
+                events.set(p,ev);any=true;
+              }
+            }else for(let i=a;i<=b;i++)score.bars[i][r].forEach((note,j)=>{
               if(!note)return;
               const pos=i*ticks()+j;
               if(cuts(note,pos,startTick,endTick))throw Error("La selección corta una figura o grupo. Amplía los tiempos.");
@@ -4121,9 +4229,16 @@ body.printing{margin:0;padding:0}
                 if(inside&&n.uid){n.uid=crypto.randomUUID();ids.set(orig.uid,n.uid)}
                 if(typeof n.v==="number"){
                   if(type()===3)n.v=t;
-                  else if(pitched(t)&&pitched(sourceRow)){
+                  else if(inside&&direct){
+                    if(pitched(t)&&item.real!==null){
+                      const pref=((item.degree+4*writtenKey(t))%7+7)%7;
+                      delete n.acc;Object.assign(n,spell(item.real+voiceShift(t),t,index,context,pref));
+                      row[j]=n;
+                      if(pitch(n.v,t,index,j,row)-voiceShift(t)!==item.real)throw Error("Altura distinta. Copia cancelada.");
+                    }else{n.v=4;delete n.acc}
+                  }else if(pitched(t)&&pitched(sourceRow)){
                     const real=pitch(orig.v,sourceRow,item.i,item.j)-voiceShift(sourceRow);
-                    if(partial()||voiceShift(t)!==voiceShift(sourceRow)||clefAt(sourceRow,item.i)!==clefAt(t,index)){
+                    if(direct||partial()||voiceShift(t)!==voiceShift(sourceRow)||clefAt(sourceRow,item.i)!==clefAt(t,index)){
                       const pref=((clefBase(sourceRow,item.i)+n.v+4*(writtenKey(t)-writtenKey(sourceRow)))%7+7)%7;
                       delete n.acc;Object.assign(n,spell(real+voiceShift(t),t,index,context,pref));
                       if((!inside||t===sourceRow)&&orig.acc!=null&&n.v===orig.v)n.acc=orig.acc;
@@ -4139,7 +4254,7 @@ body.printing{margin:0;padding:0}
           });
         }catch(e){return fail(e.message)}
         if(!any)return fail("La selección está vacía.");
-        if(occupied&&!confirm("Hay música en el destino. ¿Reemplazar solo el intervalo elegido?"))return;
+        if(occupied&&!confirm("Hay música en "+(dst.length===1?copyLabel(dst[0]):"el destino")+" desde el compás "+(to+1)+". ¿Reemplazar solo el intervalo elegido?"))return;
         remember();
         for(const {index,t,row} of changes){
           for(const [j,n] of row.entries())if(n&&index*ticks()+j>=dest&&index*ticks()+j<dest+len)for(const link of ["tie","slur"])if(n[link]){
@@ -4150,7 +4265,7 @@ body.printing{margin:0;padding:0}
         }
         if(dest+len>(score.bars.length-1)*ticks())score.pending=false;
         $("copyDialog").close();bar=to;
-        if(ensemble()&&part!==-1){
+        if(!direct&&ensemble()&&part!==-1){
           part=$("copyTarget").value==="-1"?-1:tracks[dst[0]].id;layout();optionsForParts();
         }
         if(type()===3)$("kitChoice").value=dst.length===1?dst[0]:-1;
@@ -4186,10 +4301,11 @@ body.printing{margin:0;padding:0}
         const target=document.elementFromPoint(e.clientX,e.clientY)?.closest("#scorePaper svg");
         if(!target)return;
         const index=Number(target.dataset.bar??target.dataset.guide);
+        if(quick){dropAt(targetAt(target,e.clientX,e.clientY));return}
         if(copyPicking){
           if(index<lengthWritten()&&waitingEnd===null&&ensemble()&&part===-1){
             const box=target.getBoundingClientRect();
-            $("copySource").value=staffAt((e.clientY-box.top)*height()/box.height);
+            $("rangeSource").value=$("copySource").value=staffAt((e.clientY-box.top)*height()/box.height);
             destinations();
           }
           markCopy(index,beatAt(target,e.clientX));return;
