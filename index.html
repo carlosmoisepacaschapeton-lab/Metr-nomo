@@ -2393,7 +2393,7 @@ body.printing{margin:0;padding:0}
       // Each instrument owns one or two written staves. Both views use the same tracks.
       const catalog=[
         ["Piano",0,"sol","Piano acústico"],["Clarinete Si♭",2,"sol","Clarinete"],
-        ["Saxo alto Mi♭",9,"sol","Saxofón alto"],["Trompeta Si♭",2,"sol","Trompeta"],
+        ["Saxofón alto en Mi♭",9,"sol","Saxofón alto"],["Trompeta Si♭",2,"sol","Trompeta"],
         ["Trombón",0,"fa"],["Tuba",0,"fa"],["Saxo tenor Si♭",14,"sol","Saxofón tenor"],
         ["Saxo soprano Si♭",2,"sol","Saxofón soprano"],["Saxo barítono Mi♭",21,"sol","Saxofón barítono"],
         ["Clarinete bajo Si♭",14,"sol","Clarinete bajo"],["Corno en Fa",7,"sol","Corno francés"],
@@ -2487,7 +2487,7 @@ body.printing{margin:0;padding:0}
       const setups={
         sym:["Flautín","Flauta traversa","Oboe","Corno inglés","Clarinete Si♭","Clarinete bajo Si♭","Fagot","Contrafagot","Corno en Fa","Trompeta Si♭","Trombón","Trombón bajo","Tuba","Timbal sinfónico","Bombo sinfónico","Tarola","Platillos de choque","Triángulo","Arpa","Violín","Violín","Viola","Violonchelo","Contrabajo"],
         jazz:["Saxo tenor Si♭","Trompeta Si♭","Piano","Guitarra eléctrica","Contrabajo","Platillo ride","Charles de pedal","Tarola con escobillas","Bombo"],
-        big:["Saxo alto Mi♭","Saxo alto Mi♭","Saxo tenor Si♭","Saxo tenor Si♭","Saxo barítono Mi♭",...Array(4).fill("Trompeta Si♭"),...Array(3).fill("Trombón"),"Trombón bajo","Piano","Guitarra eléctrica","Contrabajo","Platillo ride","Charles de pedal","Tarola","Bombo"]
+        big:["Saxofón alto en Mi♭","Saxofón alto en Mi♭","Saxo tenor Si♭","Saxo tenor Si♭","Saxo barítono Mi♭",...Array(4).fill("Trompeta Si♭"),...Array(3).fill("Trombón"),"Trombón bajo","Piano","Guitarra eléctrica","Contrabajo","Platillo ride","Charles de pedal","Tarola","Bombo"]
       };
       $("templateSet").onchange=()=>{
         const names=setups[$("templateSet").value];if(!names)return;
@@ -2498,14 +2498,16 @@ body.printing{margin:0;padding:0}
         proposed=ids;showRoster();panel(true);$("templateSet").value="";
       };
       function filterBank(){
-        const clean=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replaceAll("♭","b");
-        const q=clean($("searchPart").value.trim()),f=$("family").value;
+        const clean=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replaceAll("♭","b").replace(/\bsax(?:ofon(?:es)?|os?)?\b/g,"saxo").replace(/\baltos\b/g,"alto").replace(/\s+en\s+/g," ").replace(/\s+/g," ");
+        const q=clean($("searchPart").value.trim());let f=$("family").value;
+        if(f&&f!=="Saxofones"&&/^saxo(?: |$)/.test(q))f=$("family").value="Saxofones";
         const found=bankEntries.filter(o=>(!f||o.family===f||f==="jazz"&&jazzDrums.includes(o.name))&&[...o.words,o.family].some(w=>clean(w).includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"es"));
         if(!q&&!f){
           const priority=[0,2,3,1,4,5,6,7,8,14,15,16,18,19];
           const rank=o=>priority.includes(o.id)?priority.indexOf(o.id):999;
           found.sort((a,b)=>rank(a)-rank(b));
         }
+        if(f==="Saxofones"||q)found.sort((a,b)=>Number(b.id===2)-Number(a.id===2));
         const grid=$("instrumentList");
         grid.replaceChildren(...found.map(({name,id})=>{
           const line=document.createElement("div"),plus=document.createElement("button"),minus=document.createElement("button");
