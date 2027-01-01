@@ -2502,12 +2502,11 @@ body.printing{margin:0;padding:0}
         const q=clean($("searchPart").value.trim());let f=$("family").value;
         if(f&&f!=="Saxofones"&&/^saxo(?: |$)/.test(q))f=$("family").value="Saxofones";
         const found=bankEntries.filter(o=>(!f||o.family===f||f==="jazz"&&jazzDrums.includes(o.name))&&[...o.words,o.family].some(w=>clean(w).includes(q))).sort((a,b)=>a.name.localeCompare(b.name,"es"));
-        if(!q&&!f){
-          const priority=[0,2,3,1,4,5,6,7,8,14,15,16,18,19];
-          const rank=o=>priority.includes(o.id)?priority.indexOf(o.id):999;
-          found.sort((a,b)=>rank(a)-rank(b));
-        }
-        if(f==="Saxofones"||q)found.sort((a,b)=>Number(b.id===2)-Number(a.id===2));
+        // Soprano, alto, tenor y barítono. El orden visual conserva los IDs de las partes.
+        const saxos=[7,2,6,8];
+        const priority=!q&&!f?[0,3,1,4,5,...saxos,14,15,16,18,19]:saxos;
+        const rank=o=>priority.includes(o.id)?priority.indexOf(o.id):999;
+        found.sort((a,b)=>rank(a)-rank(b));
         const grid=$("instrumentList");
         grid.replaceChildren(...found.map(({name,id})=>{
           const line=document.createElement("div"),plus=document.createElement("button"),minus=document.createElement("button");
