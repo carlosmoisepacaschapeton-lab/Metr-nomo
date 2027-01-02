@@ -1098,7 +1098,7 @@ body.printing{margin:0;padding:0}
 #pdfBox{max-height:42dvh;overflow:auto}
 #pdfBox p,#pdfInfo{font-size:12px;line-height:1.35;margin:4px 0;color:#c3e3fc}
 #pdfBox label{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px;font-size:12px}
-#pdfBox #pdfNotes{display:flex;gap:4px;overflow-x:auto;margin:6px 0}
+#pdfBox #pdfNotes{display:flex;flex-wrap:wrap;gap:4px;max-height:116px;overflow:auto;margin:6px 0}
 #reading #pdfNotes button{flex:none;white-space:pre;min-width:52px}
 #pdfNotes [aria-pressed=true]{outline:2px solid #ffab44;outline-offset:-3px}
 #pdfView details{margin:3px 0}
@@ -1132,9 +1132,11 @@ body.printing{margin:0;padding:0}
  <div id="pdfPort"><div id="pdfPaper"><canvas id="pdfCanvas"></canvas><div id="cropFrame" hidden></div><div id="pdfMarks"></div></div></div>
  <output id="pdfInfo" role="status"></output>
  <div id="pdfBox" hidden>
+ <div id="photoFix" class="line" hidden><button id="placeNote">+ En foto</button><button id="tryAgain">Volver a leer</button></div>
+ <div id="pdfNotes"></div>
  <p>Lectura de prueba para una melodía por línea. Revisa las notas y duraciones. No detecta automáticamente silencios, alteraciones, ligaduras ni acordes.</p>
  <div class="line"><label>Clave<select id="pdfClef"><option value="30">Sol</option><option value="18">Fa</option><option value="24">Do en 3.ª</option></select></label><label>Compás<select id="pdfMeter"></select></label><label>Sonido<select id="pdfVoice"></select></label></div>
- <div id="pdfNotes"></div>
+
  <div class="line"><button id="pdfDown">↓</button><button id="pdfUp">↑</button><select style="flex:2" id="pdfDur" aria-label="Duración"></select><button id="pdfRemove">Borrar</button></div>
  <details id="pdfExtras"><summary>Corregir y adaptar</summary>
  <div class="line"><button id="pdfRest">Silencio</button><button id="pdfAdd">+ Nota</button><button id="pdfDot">Puntillo</button><select id="pdfAcc" aria-label="Alteración"><option value="">Auto</option><option value="-1">♭</option><option value="0">♮</option><option value="1">♯</option></select></div>
@@ -5153,6 +5155,7 @@ body.printing{margin:0;padding:0}
             c.onpointercancel=()=>{stroke=null;cancelCrop();paint()};
           };
           function paint(){
+            photoLines=[];
             const rot=item.turn||0,rotated=photoCanvas(rot%2?base.height:base.width,rot%2?base.width:base.height),ctx=rotated.getContext("2d");
             ctx.translate(rotated.width/2,rotated.height/2);ctx.rotate(rot*Math.PI/2);ctx.drawImage(base,-base.width/2,-base.height/2);
             const src=straighten(rotated),[x,y,w,h]=item.crop||[0,0,src.width,src.height];
@@ -5248,6 +5251,7 @@ body.printing{margin:0;padding:0}
         $("photoHistory").hidden=$("discardShot").hidden=!item.photo;
         $("undoShot").disabled=$("redoShot").disabled=true;
         $("discardShot").disabled=fresh;
+        photoLines=[];
         const token=++serial;
         record=item;transcript=structuredClone(item.transcript||{});pageNo=1;scale=1;
         $("pdfTitle").textContent=item.title;$("pdfView").showModal();
@@ -5296,6 +5300,7 @@ body.printing{margin:0;padding:0}
         scale=Math.min(5,Math.max(1,scale+delta));$("pdfPaper").style.width=100*scale+"%";
       };
       // Restricted optical reader: five straight lines, one voice, stemmed heads.
+      let photoLines=[],placing=false;
       function readStaff(c){
         const w=c.width,h=c.height,pixels=c.getContext("2d").getImageData(0,0,w,h).data;
         if(record?.photo){
@@ -5331,13 +5336,50 @@ body.printing{margin:0;padding:0}
           if(gap<6||gap>120||lines.slice(i,i+5).some((v,k)=>Math.abs(v-top-k*gap)>gap*.14))continue;
           staffs.push({top,gap});i+=4;
         }
+        if(record?.photo){
+          // Fit each staff independently from short horizontal sections.
+          const sets=[],sw=Math.ceil(w/10);
+          for(let l=0;l<w;l+=sw){
+            const end=Math.min(l+sw,w),x=(l+end)/2,runs=[];
+            for(let y=0;y<h;y++){
+              let n=0;for(let j=l;j<end;j++)n+=ink[y*w+j];
+              if(n<sw*.36)continue;
+              if(runs.at(-1)?.b===y-1)runs.at(-1).b=y;else runs.push({a:y,b:y});
+            }
+            const peaks=runs.map(p=>(p.a+p.b)/2);
+            for(let i=0;i+4<peaks.length;i++){
+              const t=peaks[i],g=(peaks[i+4]-t)/4;
+              if(g<5||g>150||peaks.slice(i,i+5).some((v,k)=>Math.abs(v-t-k*g)>Math.max(1,g*.18)))continue;
+              let group=sets.find(a=>Math.abs(a[0].t-t)<g*1.35&&Math.abs(a[0].g-g)<g*.18);
+              if(!group)sets.push(group=[]);
+              group.push({x,t,g});i+=4;
+            }
+          }
+          for(const group of sets){
+            if(group.length<3)continue;
+            const avg=f=>group.reduce((s,p)=>s+f(p),0)/group.length,m=avg(p=>p.x),top=avg(p=>p.t),gap=avg(p=>p.g);
+            const slope=f=>avg(p=>(p.x-m)*f(p))/avg(p=>(p.x-m)**2);
+            const a=slope(p=>p.t),b=slope(p=>p.g);
+            if(Math.abs(a)>.12||Math.abs(b*w)>gap*.3)continue;
+            const model={top,gap,at:x=>[top+a*(x-m),gap+b*(x-m)]};
+            const idx=staffs.findIndex(s=>Math.abs(s.top-top)<gap*1.45);
+            if(idx<0)staffs.push(model);else staffs[idx]=model;
+          }
+          staffs.sort((a,b)=>a.top-b.top);
+        }
+        photoLines=staffs;
         const black=(x,y)=>ink[Math.round(y)*w+Math.round(x)]||0;
-        for(const [line,{top,gap:g}] of staffs.entries()){
-          const base=top+4*g,ystart=Math.max(0,Math.floor(top-4*g)),yend=Math.min(h,Math.ceil(base+4*g));
+        for(const [line,{top,gap:g,at}] of staffs.entries()){
+          const local=x=>at?at(x):[top,g];
           let left=0;
-          while(left<w&&![0,1,2,3,4].some(k=>black(left,top+k*g)))left++;
+          while(left<w){
+            const [t,d]=local(left);
+            if([0,1,2,3,4].some(k=>black(left,t+k*d)))break;
+            left++;
+          }
           const stems=[];
           for(let x=Math.ceil(left+2.6*g);x<w;x++){
+            const [t,d]=local(x),ystart=Math.max(0,Math.floor(t-4*d)),yend=Math.min(h,Math.ceil(t+8*d));
             let start=-1,last=-5;
             for(let y=ystart;y<yend;y++){
               if(ink[y*w+x]){if(start<0)start=y;last=y}
@@ -5353,8 +5395,9 @@ body.printing{margin:0;padding:0}
           }
           const found=[];
           for(const stem of stems){
-            const sx=(stem.x+stem.end)/2;
+            const sx=(stem.x+stem.end)/2,[t,g]=local(sx),base=t+4*g;
             if(stem.end-stem.x>.42*g)continue;
+            if(record?.photo&&Math.abs(stem.top-t)<.2*g&&Math.abs(stem.bottom-base)<.2*g)continue;
             let best;
             for(const dir of [1,-1]){
               const tail=dir===1?stem.bottom:stem.top,x=sx-dir*.53*g;
@@ -5369,7 +5412,7 @@ body.printing{margin:0;padding:0}
                   for(const d of [.25,.42,.67])blank+=1-black(x-dir*g*.87,y+sign*d*g);
                   for(const d of [.12,.19])core+=black(x,y+sign*d*g);
                 }
-                const hollow=core<=1&&border>=4;
+                const hollow=core<=1&&border>=4&&(!record?.photo||inside>=4);
                 if(blank<3||(!hollow&&(inside<13||core<3)))continue;
                 const quality=inside+blank*2+border+(hollow?6:0)-Math.abs((tail-y)*dir/g-.45)*5;
                 if(!best||quality>best.quality)best={x,y,step,quality,hollow,dir,sx,line,g,tip:dir===1?stem.top:stem.bottom};
@@ -5378,15 +5421,15 @@ body.printing{margin:0;padding:0}
             if(best)found.push(best);
           }
           for(const a of found.sort((a,b)=>a.x-b.x)){
-            if(notes.at(-1)?.line===line&&Math.abs(notes.at(-1).x-a.x)<g*.88)continue;
-            let flags=0;
+            if(notes.at(-1)?.line===line&&Math.abs(notes.at(-1).x-a.x)<a.g*.88)continue;
+            let flags=0;const g=a.g;
             if(!a.hollow)for(const side of [-1,1]){
               let bands=0,prev=false;
               for(let k=0;k<=16;k++){
                 const y=a.tip+a.dir*k*.085*g;
                 let solid=0;
                 for(let j=0;j<6;j++)solid+=black(a.sx+side*g*(.23+j*.07),y);
-                const on=solid>=4&&[.12,-.12].some(d=>black(a.sx+side*.37*g,y+d*g));
+                const on=!record?.photo?solid>=4&&[.12,-.12].some(d=>black(a.sx+side*.37*g,y+d*g)):solid>=4&&[.16,-.16].some(d=>black(a.sx+side*.37*g,y+d*g))&&![1.45,-1.45].every(d=>black(a.sx+d*g,y));
                 if(on&&!prev)bands++;
                 prev=on;
               }
@@ -5444,9 +5487,12 @@ body.printing{margin:0;padding:0}
         const ns=notesNow(),c=$("pdfCanvas");
         $("pdfBox").hidden=$("pdfPlay").hidden=$("pdfEdit").hidden=!scanPage;
         $("pdfScan").textContent=scanPage?(record.photo?"Ver foto":"Ver PDF"):(record.photo?"Continuar · Leer notas (beta)":"Leer notas · Beta");
+        placing=false;$("placeNote").textContent="+ En foto";$("photoFix").hidden=!record.photo;
+        $("pdfEdit").textContent=record.photo?"Pasar todas ("+ns.length+")":"Editar copia";
         $("pdfMarks").replaceChildren();$("pdfNotes").replaceChildren();
         if(!scanPage){pdfMsg(record.photo?"Elige Recortar para marcar el ejercicio o Borrador para quitar detalles. Luego pulsa Leer notas.":"Amplía con +. Para una melodía sencilla, toca Leer notas.");return}
-        pdfMsg(ns.length?ns.length+" figuras propuestas · Página "+pageNo+" · Revisa antes de editar.":"No encontré notas claras. Puedes añadirlas con + Nota.");
+        if(record.photo)pdfMsg(ns.length===1?"Solo se detectó una figura. Si faltan notas, toca + En foto.":ns.length?ns.length+" figuras · Se pasarán todas. Toca una para corregirla.":"Sin notas claras. Prueba recortar un pentagrama o añadir notas.");
+        else pdfMsg(ns.length?ns.length+" figuras propuestas · Página "+pageNo+" · Revisa antes de editar.":"No encontré notas claras. Puedes añadirlas con + Nota.");
         for(const id of ["pdfPlay","pdfEdit","pdfDown","pdfUp","pdfDot","pdfRest","pdfAcc","pdfDur","pdfRemove"])$(id).disabled=!ns.length;
         ns.forEach((n,i)=>{
           const b=document.createElement("button"),mark=document.createElement("i");
@@ -5459,9 +5505,33 @@ body.printing{margin:0;padding:0}
         });
         focusPDF(Math.min(selectedNote,ns.length-1),false);
       }
+      $("tryAgain").onclick=()=>{
+        endPreview();
+        if(notesNow().length&&!confirm("¿Volver a leer toda la foto? Se reemplazarán las notas actuales. Puedes deshacerlo."))return;
+        transcript[1]=readStaff($("pdfCanvas"));selectedNote=0;displayNotes();keepReview();
+      };
+      $("placeNote").onclick=()=>{
+        endPreview();
+        if(placing){displayNotes();return}
+        if(!photoLines.length)readStaff($("pdfCanvas"));
+        if(!photoLines.length){$("pdfExtras").open=true;pdfMsg("No distingo el pentagrama. Recorta la foto o usa + Nota.");return}
+        placing=true;$("placeNote").textContent="Cancelar";pdfMsg("Toca el centro de la nota que falta. Luego ajusta su duración.");
+      };
       $("pdfCanvas").onclick=e=>{
         if(!scanPage)return;
         const ns=notesNow(),c=e.target,r=c.getBoundingClientRect(),x=(e.clientX-r.left)*c.width/r.width,y=(e.clientY-r.top)*c.height/r.height;
+        if(placing){
+          const {line,g,step}=photoLines.map((s,line)=>{
+            const [t,g]=s.at?s.at(x):[s.top,s.gap];
+            return {line,g,step:Math.round(8+2*(t-y)/g),dist:Math.abs(t+2*g-y)};
+          }).sort((a,b)=>a.dist-b.dist)[0];
+          if(step< -12||step>22){pdfMsg("Toca más cerca del pentagrama.");return}
+          revise((_,list)=>{
+            const idx=list.findIndex(n=>n.line>line||n.line===line&&n.x>x);
+            selectedNote=idx<0?list.length:idx;
+            list.splice(selectedNote,0,{line,g,x,y,step,f:2});
+          });return;
+        }
         const i=ns.findIndex(n=>Math.hypot(n.x-x,n.y-y)<n.g*1.2);
         if(i>=0){endPreview();focusPDF(i)}
       };
@@ -5559,7 +5629,7 @@ body.printing{margin:0;padding:0}
         const copy={title,bars:arr,tempo:pdfTempo(),roster:[id],fifths,folder:record.folder||""};
         $("pdfView").close();$("book").close();leave();
         $("scoreType").selectedIndex=4;$("scoreMeter").value=meterValue;
-        drafts.set(key(),copy);resetEditor();say("Copia editable. Revisa la partitura y pulsa Partituras → Guardar.");
+        drafts.set(key(),copy);resetEditor();say(notes.length+" figuras en "+arr.length+" compases. Revisa la partitura y pulsa Partituras → Guardar.");
       };
 
       function libraryEntries(){return JSON.parse(localStorage.getItem(storageKey)||"[]")}
