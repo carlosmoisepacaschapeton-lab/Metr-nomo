@@ -148,6 +148,11 @@
     #gallery {
       min-height: 400px;
     }
+    #pairMenu button[aria-pressed="true"]{background:#80dcd2;color:#092237}
+    #pairMenu .row{flex-wrap:wrap}
+    #pairMenu button{flex:1}
+    #items button:disabled{opacity:.45}
+    #strip .paired{width:calc(200% + 4px);position:relative;z-index:1}
     #items {
       max-height: 65vh;
       overflow: auto;
@@ -676,6 +681,18 @@
       <button id="back">← Volver</button>
       <b id="gtitle"></b>
     </div>
+    <section id="pairMenu" hidden>
+      <div class="row" style="margin:10px 0">
+        <button id="singleTab" onclick="pairTab(false)">Patrones</button>
+        <button id="pairTab" onclick="pairTab(true)">Ligaduras</button>
+      </div>
+      <div id="pairOptions" hidden>
+        <b>Patrones rítmicos con ligadura</b>
+        <div class="row" style="margin:8px 0"><label>Tiempos <select id="pairPosition"></select></label>
+        <button id="separatePair">Volver a dos negras</button></div>
+        <small id="pairHelp"></small>
+      </div>
+    </section>
     <input
       id="search"
       placeholder="Buscar…"
@@ -1408,7 +1425,96 @@ body.printing{margin:0;padding:0}
         n === "Metrónomo mecánico natural" ? "Mecánico" : n;
       $("pick" + i).title = n;
     }
+    // Each pair occupies two quarter-note slots. The ordinary bank stays unchanged.
+    const linked = new Map();
+    const pairs = "01 11 22 87 31 78 77 82 38 07 05 55 dot 52 85 35 51 57 25 15 12 14 84 22 25 27".split(" ").map((code,index)=>{
+      const number=index+1;
+      const groups=code==="dot"?[["qd"],["e"]]:[...code].map(id=>P[id][1].split(" "));
+      const title=code==="dot"?"Negra con puntillo + corchea":[...code].map(id=>P[id][0]).join(" + ");
+      const first=P.length, notes=groups.flat(), split=groups[0].length;
+      const ties=number===13?[]:number===24?[1,5]:number===25?[1]:[split-1];
+      const pair={number,title,first,groups,notes,split,ties};
+      // For the dotted quarter the second slot begins with half a beat already held.
+      groups.forEach((group,side)=>{
+        const key=P.push([title,group.join(" ")])-1;
+        linked.set(key,{...pair,side});
+      });
+      return pair;
+    });
+    function pairFigure(p,compact=false){
+      let x=19, xs=[], out="";
+      for(const group of p.groups){
+        const start=x;
+        group.forEach((v,i)=>{
+          const j=xs.length;
+          xs.push(x);
+          out+=`<ellipse data-note="${j}" cx="${x}" cy="53" rx="6" ry="4" transform="rotate(-21 ${x} 53)"/><path d="M${x+5} 53V17" stroke="black" stroke-width="1.8"/>`;
+          if(v==="d"||v==="qd")out+=`<circle cx="${x+11}" cy="50" r="1.7"/>`;
+          if(v==="s" && (group[i-1]!=="s" || group[i+1]==="s")){
+            const w=group[i+1]==="s"?27:i===0?10:-10;
+            out+=`<path d="M${x+5} 26h${w}" stroke="black" stroke-width="4"/>`;
+          }
+          if(group.length===1&&v==="e")out+=`<path d="M${x+5} 17q19 14 5 26q6-12-5-17Z"/>`;
+          x+=27*dur(v)/120;
+        });
+        if(group.length>1)out+=`<path d="M${start+4} 18H${xs.at(-1)+6}" stroke="black" stroke-width="4"/>`;
+      }
+      for(const j of p.ties){
+        const a=xs[j]+1,b=xs[j+1]-1,m=(a+b)/2;
+        out+=`<path d="M${a} 59Q${m} 73 ${b} 59Q${m} 79 ${a} 59Z"/>`;
+      }
+      return `<svg viewBox="0 0 232 74" aria-label="${p.title}">${out}</svg><small style="color:#18304a">${compact?"N.º "+p.number:p.number+". "+p.title}</small>`;
+    }
+    let pairMode=false;
+    const compatible=()=>kind===2&&current<2&&s.d===4&&s.n>=2&&s.n<=7;
+    function pairStart(i){
+      const p=linked.get(s.seq[i]);
+      return p?i-p.side:i;
+    }
+    function detach(i){
+      if(!linked.has(s.seq[i]))return;
+      const start=pairStart(i);
+      s.seq[start]=s.seq[start+1]=0;
+    }
+    function pairTab(on){
+      pairMode=on;
+      if(compatible())$("gtitle").textContent=s.n+"/4 · "+(on?"Dos tiempos":edit<0?"Todos los tiempos":"Tiempo "+(edit+1));
+      $("pairOptions").hidden=!on;
+      $("pairTab").setAttribute("aria-pressed",String(on));
+      $("singleTab").setAttribute("aria-pressed",String(!on));
+      $("search").value="";
+      gallery();
+    }
+    function pairGallery(q){
+      const i=+$("pairPosition").value;
+      const blocked=[i,i+1].some(j=>linked.has(s.seq[j])&&pairStart(j)!==i);
+      $("gtitle").textContent=s.n+"/4 · Tiempos "+(i+1)+"–"+(i+2);
+      $("pairHelp").textContent=blocked?"Hay otra ligadura en ese espacio. Elige otro inicio o toca la ligadura existente para separarla.":"Ocupa los tiempos "+(i+1)+" y "+(i+2)+". Los demás se conservan.";
+      $("separatePair").hidden=!linked.has(s.seq[i])||blocked;
+      $("items").replaceChildren(...pairs.filter(p=>(p.number+" "+p.title+" "+(p.number===13?"puntillo":"ligadura")).toLowerCase().includes(q)).map(p=>{
+        const b=document.createElement("button");
+        b.className="paper"; b.style.gridColumn="1/-1"; b.innerHTML=pairFigure(p);
+        b.disabled=blocked;
+        b.onclick=()=>{
+          const restart=playing;
+          if(restart)stop();
+          s.seq.splice(i,2,p.first,p.first+1);
+          closeGallery();
+          if(restart)play();
+        };
+        return b;
+      }));
+    }
+    $("pairPosition").onchange=gallery;
+    $("separatePair").onclick=()=>{
+      const restart=playing;
+      if(restart)stop();
+      detach(+$("pairPosition").value);
+      closeGallery();
+      if(restart)play();
+    };
     function notation(k) {
+      if(linked.has(k))return pairFigure(linked.get(k),true);
       if (isSpan(k)) return spanFigure(k);
       if (P[k]?.[2]) return groupFigure(k);
       if (k < 0) return "<small>Pulso</small>";
@@ -1519,6 +1625,19 @@ body.printing{margin:0;padding:0}
         )
         .join("");
       $("strip").querySelectorAll(".cell .paper").forEach(card => card.hidden = !!s.span);
+      s.seq.forEach((k,i)=>{
+        const pair=linked.get(k);
+        if(!pair)return;
+        const paper=$("strip").children[i].querySelector(".paper");
+        if(pair.side)paper.style.visibility="hidden";
+        else {
+          paper.classList.add("paired");
+          paper.innerHTML=pairFigure(pair,true);
+          paper.tabIndex=0;
+          paper.setAttribute("role","button");
+          paper.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();paper.click()}};
+        }
+      });
       let score = $("fullScore");
       if (!score) {
         score = document.createElement("button");
@@ -1605,7 +1724,13 @@ body.printing{margin:0;padding:0}
           (i < 0 ? "Todos los tiempos" : "Tiempo " + (i + 1)),
       ][k];
       $("search").value = "";
-      gallery();
+      $("pairMenu").hidden=!compatible();
+      if(compatible()){
+        $("pairPosition").replaceChildren(...Array.from({length:s.n-1},(_,j)=>new Option((j+1)+" – "+(j+2),j)));
+        let start=i<0?s.seq.findIndex((k,j)=>j<s.n-1&&!linked.has(k)&&!linked.has(s.seq[j+1])):pairStart(i);
+        $("pairPosition").value=Math.min(s.n-2,Math.max(0,start));
+      }
+      pairTab(compatible()&&i>=0&&linked.has(s.seq[i]));
       $("items").scrollTop = 0;
       window.scrollTo(0, 0);
     }
@@ -1617,6 +1742,7 @@ body.printing{margin:0;padding:0}
     }
     function gallery() {
       let q = $("search").value.toLowerCase();
+      if(pairMode&&compatible())return pairGallery(q);
       let a = kind === 2 ? library() : kind === 0 ? perc : mel;
       if (kind === 2 && s.d === 8 && (s.n === 6 || s.n === 2)) {
         a.unshift(threeQuarters);
@@ -1633,13 +1759,13 @@ body.printing{margin:0;padding:0}
             } else b.textContent = k;
             b.onclick = () => {
               if (kind === 2) {
-                const restart = playing && (s.span || isSpan(k));
+                const restart = playing && (s.span || isSpan(k) || s.seq.some(id=>linked.has(id)));
                 if (restart) stop();
                 if (isSpan(k)) s.span = k;
                 else {
                   s.span = null;
                   if (edit < 0) s.seq.fill(k);
-                  else s.seq[edit] = k;
+                  else {detach(edit);s.seq[edit] = k;}
                 }
                 if (restart) play();
               } else {
@@ -1985,15 +2111,20 @@ body.printing{margin:0;padding:0}
       cache.set(n, buf);
       return buf;
     }
-    function subdivisionVoice(n, t, l, g, a, key) {
+    function subdivisionVoice(n, t, l, g, a, key, hold=false) {
       const o = ctx.createBufferSource(),
         e = ctx.createGain();
       o.buffer = sample(n);
       // Give the short click priority over sustained melodic voices.
       if (g === mg) a *= perc.includes(n) ? 0.81 : 0.56;
       if (g === pg) a *= 1.08;
-      const end =
-        t + Math.min(o.buffer.duration, l * (perc.includes(n) ? 1 : 0.89));
+      const sustain=hold&&!perc.includes(n);
+      if(sustain&&l>o.buffer.duration){
+        o.loop=true;
+        o.loopStart=0.6;
+        o.loopEnd=1.6;
+      }
+      const end=t+(sustain?l:Math.min(o.buffer.duration,l*(perc.includes(n)?1:0.89)));
       e.gain.setValueAtTime(a, t);
       e.gain.setValueAtTime(a, Math.max(t, end - 0.009));
       e.gain.linearRampToValueAtTime(0, end);
@@ -2043,9 +2174,9 @@ body.printing{margin:0;padding:0}
       mechanicalClicks.set(downbeat, buffer);
       return buffer;
     }
-    function instrument(n, t, l, g, a, key) {
+    function instrument(n, t, l, g, a, key, hold=false) {
       if (!a) return;
-      if (current === 1) return subdivisionVoice(n, t, l, g, a, key);
+      if (current === 1) return subdivisionVoice(n, t, l, g, a, key, hold);
       if (perc.includes(n)) {
         let buffer;
         if (current === 0 && g === pg && n === perc[0]) {
@@ -2102,7 +2233,7 @@ body.printing{margin:0;padding:0}
           : /Clarin/.test(n)
             ? "square"
             : "triangle";
-        sound(t, f, Math.max(0.02, l * 0.85), type, g, a * 0.25);
+        sound(t, f, hold?l:Math.max(0.02, l * 0.85), type, g, a * 0.25, hold);
         sound(t, f * 2, Math.max(0.02, l * 0.5), "sine", g, a * 0.09);
       }
     }
@@ -2138,15 +2269,20 @@ body.printing{margin:0;padding:0}
             );
         if (s.read && k >= 0) {
           // Schedule only attacks in this beat, including notes crossing a beat boundary.
-          let pos = isSpan(k) ? -((beat * m.b) % length(k)) : 0;
-          P[k][1].split(" ").forEach((n, j) => {
+          const pair=linked.get(k);
+          let pos = pair?.number===13&&pair.side?D.e:isSpan(k) ? -((beat * m.b) % length(k)) : 0;
+          P[k][1].split(" ").forEach((n, local) => {
+            const j=local+(pair?.side?pair.split:0);
             if (pos < 0 || pos >= m.b) {
               pos += dur(n);
               return;
             }
             let nt = t + (pos * sec) / m.b;
-            if (!n.startsWith("r"))
-              instrument(s.sounds[1], nt, (dur(n) * sec) / m.b, mg, 0.8);
+            if (!n.startsWith("r")&&!pair?.ties.includes(j-1)){
+              const hold=pair?.ties.includes(j)||pair?.number===13&&j===0;
+              const ticks=dur(n)+(pair?.ties.includes(j)?dur(pair.notes[j+1]):0);
+              instrument(s.sounds[1],nt,ticks*sec/m.b,mg,0.8,undefined,hold);
+            }
             setTimeout(
               () => {
                 if (token !== gen) return;
@@ -2154,6 +2290,7 @@ body.printing{margin:0;padding:0}
                   .querySelectorAll(".hit")
                   .forEach((x) => x.classList.remove("hit"));
                 $("head").innerHTML = notation(k);
+                if(pair)$("strip").children[i-pair.side]?.querySelector('[data-note="'+j+'"]')?.classList.add("hit");
                 if (isSpan(k)) $("fullScore").querySelector(`[data-note="${j}"]`)?.classList.add("hit");
                 $("head")
                   .querySelectorAll(`[data-note="${j}"]`)
@@ -2171,7 +2308,7 @@ body.printing{margin:0;padding:0}
               .querySelectorAll(".active")
               .forEach((x) => x.classList.remove("active"));
             $("strip")
-              .children[i]?.querySelector(".paper")
+              .children[pairStart(i)]?.querySelector(".paper")
               .classList.add("active");
             $("pend").setAttribute(
               "transform",
