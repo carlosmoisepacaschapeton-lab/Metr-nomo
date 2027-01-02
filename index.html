@@ -927,6 +927,9 @@ body.printing{margin:0;padding:0}
 #reading #kitParts .line{margin:8px 0 0}
 #reading #kitParts button{font-size:13px}
 #reading #kitParts button.primary,#reading #stackKit[aria-pressed=true],#reading #joinKit[aria-pressed=true]{background:#76e0d1;color:#092331;font-weight:bold}
+#reading #kitShortcuts{display:flex;gap:4px;overflow-x:auto;flex:none;background:#14253b;padding:2px 3px 5px;scrollbar-width:thin}
+#reading #kitShortcuts button{flex:1 0 auto;min-height:35px;padding:4px 8px;font-size:12px;white-space:nowrap;touch-action:pan-x}
+#reading #kitShortcuts button[aria-pressed=true]{background:#88ceff;color:#07172b;font-weight:bold}
 #reading #kitTools{display:flex;gap:4px;padding:3px;background:#14253b}
 #reading #kitTools button{min-height:33px;padding:4px;font-size:12px}
 </style><main id="reading" hidden>
@@ -984,6 +987,7 @@ body.printing{margin:0;padding:0}
    <dialog id="clefDialog" style="margin:auto;background:#172b44;color:white;padding:18px;border:none;border-radius:14px"><form method="dialog"><p id="clefRow"></p><button value="sol">Sol</button> <button value="fa">Fa</button> <button value="do3">Do en 3ª</button> <button value="do4">Do en 4ª</button> <button value="cancel">Cancelar</button></form></dialog>
    <div id="kitTools" hidden><button id="chooseKit">Instrumentos</button><button hidden id="stackKit" aria-label="Score de percusión">Score</button><button hidden id="joinKit">Unir</button></div>
    <div id="kitRow" hidden style="display:flex;background:#14253b;gap:3px;padding:3px"><select id="kitSet" aria-label="Conjunto de percusión" style="width:79px;min-width:0;font-size:12px;padding:0"><option value="battery">Batería</option><option value="latin">Timbales</option></select><select id="kitChoice" aria-label="Instrumento de percusión" style="padding:0;flex:1;min-width:0;font-size:12px"><option value="-1">Según la línea o espacio</option></select><button id="hearDrum" aria-label="Escuchar instrumento" style="flex:0 0 37px">▶</button></div>
+   <div id="kitShortcuts" role="group" aria-label="Escribir un instrumento" hidden></div>
    <div id="ensembleRow" hidden><button id="setupScore">Instrumentos</button><select id="partView" aria-label="Score o parte"></select><button id="scoreSave" aria-label="Guardar score">Guardar</button></div>
    <div id="staff"><div id="scorePaper"></div></div>
    <div id="spaceTools" hidden style="display:flex;gap:3px;background:#152d43;padding:3px"></div>
@@ -2632,6 +2636,8 @@ body.printing{margin:0;padding:0}
       const shown=r=>partsActive()?(score.kitSolo>=0?r===score.kitSolo:score.kitParts.includes(r)):(!ensemble()||visible.includes(r));
       // -2 shows the selected parallel tracks, -1 overlays the same tracks.
       const kitScore=()=>partsActive()&&score.kitSolo===-2;
+      // In individual and parallel views only the drawing is centered. Keep the drum ID.
+      const drumLines=()=>partsActive()&&score.kitSolo!==-1;
       const firstDrum=()=>partsActive()?(score.kitSolo>=0?score.kitSolo:score.kitParts[0]):0;
       const writtenKey=r=>{
         if(!ensemble())return fifths();
@@ -2836,11 +2842,11 @@ body.printing{margin:0;padding:0}
       let staffBoxes=[],paperHeight=180;
       function measureStaves(){
         staffBoxes=[];paperHeight=0;
-        if(kitScore()){
-          paperHeight=28;
-          for(const r of score.kitParts){
-            const y=paperHeight+207;
-            paperHeight=y+83;
+        if(drumLines()){
+          paperHeight=32;
+          for(const r of score.kitParts.filter(shown)){
+            const y=paperHeight+162;
+            paperHeight=y+18;
             staffBoxes.push({r,y,end:paperHeight});
           }
           return;
@@ -2858,9 +2864,9 @@ body.printing{margin:0;padding:0}
         }
         paperHeight+=14;
       }
-      const bottom=r=>type()===3&&!kitScore()?210:staffBoxes.find(s=>s.r===r)?.y??124;
+      const bottom=r=>type()===3&&!drumLines()?210:staffBoxes.find(s=>s.r===r)?.y??124;
       const height=()=>paperHeight;
-      const staffAt=y=>type()===3&&!kitScore()?0:(staffBoxes.find(s=>s.end>y)||staffBoxes.at(-1)).r;
+      const staffAt=y=>type()===3&&!drumLines()?0:(staffBoxes.find(s=>s.end>y)||staffBoxes.at(-1)).r;
       const values=["Redonda","Blanca","Negra","Corchea","Semicorchea","Fusa","Semifusa","Garrapatea"];
       const ticks=()=>beats()*unit();
       let figure=2,dot=false,columns=[],width=360;
@@ -3546,10 +3552,10 @@ body.printing{margin:0;padding:0}
             out+='<text data-track="'+r+'" x="17" y="'+(y-112-9*(staffBoxes.find(s=>s.r===r).high-10))+'" font-size="17" font-weight="bold" fill="#253c54">'+name+(t.clef==="perc"?"":" · "+shortKey(score.minor||0,writtenKey(r)))+'</text>';
             if(piano(t.id)&&t.clef==="fa")out+='<g transform="translate(1 '+y+') scale(.15 '+((y-bottom(r-1)+72)/1000)+')">'+glyph("e000",0,0,1)+'</g>';
           }
-          if(kitScore()&&first){
-            out+='<text data-kit-staff="'+r+'" x="16" y="'+(y-187)+'" fill="#1b4563" font-size="17" font-weight="bold">'+drumsByStep[r]+' · '+drumPlace(r)+'</text>';
+          if(drumLines()&&first){
+            out+='<text data-kit-staff="'+r+'" x="16" y="'+(y-145)+'" fill="#1b4563" font-size="19" font-weight="bold">'+drumsByStep[r]+'</text>';
           }
-          if(!kit||kitScore()||r===firstDrum())for(let j=0;j<5;j++)if(!rhythm||j===2)out+=path(`M${first?16:0} ${y-j*18}H${w}`,1);
+          if(!kit||kitScore()||r===firstDrum())for(let j=0;j<5;j++)if((!rhythm&&!drumLines())||j===2)out+=path(`M${first?16:0} ${y-j*18}H${w}`,1);
           if(first&&!rhythm&&(!kit||kitScore()||r===firstDrum()))out+=type()===3||clefAt(r,index)==="perc"?glyph("e069",22,y-36):clefAt(r,index).startsWith("do")?glyph("e05c",19,y-(clefAt(r,index)==="do3"?36:54),.058):clefAt(r,index)==="fa"?glyph("e062",20,y-54,.065):glyph("e050",20,y-18,.064);
           if(first&&!rhythm&&type()!==3)out+=signature(index,r,y);
           if(!index&&(!kit||kitScore()||r===firstDrum()))out+=digits(beats(),65+signatureWidth(),y-54)+digits(denom(),65+signatureWidth(),y-18);
@@ -3562,29 +3568,29 @@ body.printing{margin:0;padding:0}
             const x=X(n.j)+shift;
             if(n.empty&&!print){
               const fit=bar===index&&!running&&n.j+duration()<=ticks()&&!score.bars[index][r].slice(n.j,n.j+duration()).some(Boolean);
-              out+=`<circle cx="${x}" cy="${y-(kit?r:4)*9}" r="${fit?5:3}" fill="${fit?"#078779":"#a3b8d0"}"/>`;continue
+              out+=`<circle cx="${x}" cy="${y-(kit&&!drumLines()?r:4)*9}" r="${fit?5:3}" fill="${fit?"#078779":"#a3b8d0"}"/>`;continue
             }
-            const rest=step==="rest",yy=rest?y-(kit?r:4)*9:y-9*step;
+            const rest=step==="rest",yy=drumLines()?y-36:rest?y-(kit&&!drumLines()?r:4)*9:y-9*step;
             if(n.tuple&&n.pos===0){
               const endX=X(n.j+(n.tuple-1)*n.len)+13;
-              const mid=(x-13+endX)/2,ty=y-(kit?165:Math.max(94,...line.slice(line.indexOf(n),line.indexOf(n)+n.tuple).map(o=>typeof o.v==="number"?9*o.v+19:0)));
+              const mid=(x-13+endX)/2,ty=y-(drumLines()?116:kit?165:Math.max(94,...line.slice(line.indexOf(n),line.indexOf(n)+n.tuple).map(o=>typeof o.v==="number"?9*o.v+19:0)));
               out+=path(`M${x-13} ${ty+7}v-7H${mid-11}M${mid+11} ${ty}H${endX}v7`,2)+`<text data-group="${n.tuple}" x="${mid}" y="${ty+6}" font-size="21" font-weight="bold" text-anchor="middle">${n.tuple}</text>`;
             }
-            if(!rest&&!rhythm){
+            if(!rest&&!rhythm&&!drumLines()){
               for(let k=10;k<=step;k+=2)out+=path(`M${x-16} ${y-9*k}h32`);
               for(let k=-2;k>=step;k-=2)out+=path(`M${x-16} ${y-9*k}h32`);
             }
             if(!rest&&n.acc!=null)out+=glyph(["e260","e261","e262"][n.acc+1],x-30,yy,.058);
             if(kit){
               const active=!print&&!running&&kitChoice()===r;
-              out+='<g data-drum="'+r+'" data-at="'+n.j+'" fill="'+(active?'#0769ad':'#111')+'">'+symbol(n.f,rest,x,yy,r<4,drumsByStep===latin?(r===2||r>=4):(r===0||r>=6),n.dot)+'</g>';
+              out+='<g data-drum="'+r+'" data-at="'+n.j+'" fill="'+(active?'#0769ad':'#111')+'">'+symbol(n.f,rest,x,yy,!drumLines()&&r<4,drumsByStep===latin?(r===2||r>=4):(r===0||r>=6),n.dot)+'</g>';
               continue;
             }
             out+=symbol(n.f,rest,x,yy,step>=4,type()===3&&(step===0||step>=6),n.dot);
           }
         });
         out+=curves(index,X,w,print)+moveGuide(index,X,w,print);
-        const top=type()===1?68:bottom(kitScore()?score.kitParts[0]:ensemble()?visible[0]:0)-72,end=bottom(kitScore()?score.kitParts.at(-1):ensemble()?visible.at(-1):rows()-1)-(type()===1?16:0);
+        const top=drumLines()?bottom(firstDrum())-58:type()===1?68:bottom(kitScore()?score.kitParts[0]:ensemble()?visible[0]:0)-72,end=drumLines()?bottom(kitScore()?score.kitParts.at(-1):firstDrum())-14:bottom(ensemble()?visible.at(-1):rows()-1)-(type()===1?16:0);
         if(first)out+=path(`M16 ${top}V${end}`);
         if(!guide)out+=voltaLine(index,w)+barSigns(index,w,top,end)+path(`M${w-1} ${top}V${end}`,2);
         if(print&&index===lengthWritten()-1&&!marks(index).end&&!marks(index).finish&&!marks(index).double)out+=path(`M${w-7} ${top}V${end}`,4);
@@ -3647,7 +3653,7 @@ body.printing{margin:0;padding:0}
       }
       function moveGuide(index,X,w,print){
         if(print||index!==bar||!moveActive())return "";
-        const {j,r,v}=selected,x=X(j),y=bottom(r)-(v??(type()===3?r:4))*9;
+        const {j,r,v}=selected,x=X(j),y=bottom(r)-(drumLines()?4:v??(type()===3?r:4))*9;
         return `<g id="noteGuide" stroke="#0075bd" fill="none"><path d="M${x} 20V${height()-4}M0 ${y}H${w}" stroke-dasharray="5 4" stroke-width="1.6"/><g id="noteGrip" transform="translate(${x} ${y})" style="cursor:move"><circle r="30" fill="transparent" stroke="none"/><circle r="14" stroke-width="2.5"/><path d="M-31 0H-14M14 0H31M-25 -6L-31 0L-25 6M25 -6L31 0L25 6${v===null||type()===1||kitScore()?"":"M0 -31V-14M0 14V31M-6 -25L0 -31L6 -25M-6 25L0 31L6 25"}" stroke-width="3.5" stroke-linejoin="round"/></g></g>`;
       }
       function nudge(dx,dy){
@@ -3773,6 +3779,7 @@ body.printing{margin:0;padding:0}
       function refresh(){
         $("arrows").hidden=!moveActive();
         for(const b of $("arrows").querySelectorAll(".vertical"))b.disabled=type()===1||kitScore()||selected?.v===null;
+        syncDrumButtons();
         $("ensembleRow").hidden=!ensemble();$("kitRow").hidden=$("kitTools").hidden=type()!==3;
         if(type()===3){
           $("joinKit").hidden=$("stackKit").hidden=!partsActive();
@@ -3842,6 +3849,23 @@ body.printing{margin:0;padding:0}
       const kitNames=n=>kitSteps(n).map(v=>drumsByStep[v]).join(" + ");
       const kitChoice=()=>Math.max(-1,Number($("kitChoice").value));
       // A sheet is a view of the same aligned measures. Joining never rewrites hits.
+      function syncDrumButtons(){
+        const strip=$("kitShortcuts");
+        strip.hidden=!partsActive();
+        if(strip.hidden)return;
+        const id=[$("kitSet").value,...score.kitParts].join("-");
+        if(strip.dataset.parts!==id){
+          strip.dataset.parts=id;
+          strip.replaceChildren(...score.kitParts.map(i=>{
+            const button=document.createElement("button");
+            button.dataset.solo=i;button.textContent=drumsByStep[i];
+            button.onclick=()=>edit(()=>showKitSheet(i));
+            return button;
+          }));
+          strip.scrollLeft=0;
+        }
+        for(const b of strip.children)b.setAttribute("aria-pressed",String(+b.dataset.solo===score.kitSolo));
+      }
       function syncKitParts(){
         const field=$("kitChoice");
         if(!partsActive()){
@@ -3859,14 +3883,20 @@ body.printing{margin:0;padding:0}
       function showKitSheet(i){
         score.kitSolo=i;
         syncKitParts();
-        choose("tap");reveal();
-        say(kitScore()?"Toca el pentagrama de cada instrumento. Pulsa Unir para verlos juntos.":i<0?"Partes unidas · Elige un instrumento para volver a su hoja.":drumsByStep[i]+" · "+drumPlace(i)+" · Toca el tiempo.");
+        choose("tap");
+        const w=activeStaff().getBoundingClientRect().width;
+        if(w>0&&w<155){
+          zoom=Math.min(10,zoom*Math.min(225,pad.clientWidth-10)/w);
+          sizePaper();
+        }
+        reveal();
+        say(kitScore()?"Toca una línea para escribir o un nombre para ver solo su parte.":i<0?"Partes unidas · Elige un instrumento para volver a su hoja.":drumsByStep[i]+" · Toca el tiempo en la línea.");
       }
       const checkedDrums=()=>Array.from($("kitChecks").querySelectorAll(":checked"),box=>+box.value);
       function checkCount(){
         const count=checkedDrums().length;
         $("openKit").disabled=!count;
-        $("openKit").textContent=count===1?"Abrir hoja":"Abrir hojas ("+count+")";
+        $("openKit").textContent=count===1?"Abrir hoja":"Abrir Score ("+count+")";
       }
       $("chooseKit").onclick=()=>edit(()=>{
         $("kitHeading").textContent=($("kitSet").value==="latin"?"Timbales":"Batería")+" · Instrumentos";
@@ -3892,7 +3922,7 @@ body.printing{margin:0;padding:0}
       $("openKit").onclick=()=>{
         const ids=checkedDrums();if(!ids.length)return;
         $("kitParts").close();score.kitParts=ids;
-        showKitSheet(kitScore()?-2:ids.includes(score.kitSolo)?score.kitSolo:ids[0]);
+        showKitSheet(ids.length>1?-2:ids[0]);
       };
       $("stackKit").onclick=()=>edit(()=>showKitSheet(-2));
       $("joinKit").onclick=()=>edit(()=>showKitSheet(-1));
@@ -4603,12 +4633,12 @@ body.printing{margin:0;padding:0}
           if(!kitScore())slot.r=kitChoice()>=0?kitChoice():Math.max(0,Math.min(drumsByStep.length-1,Math.round((bottom(0)-p.y)/9)));
           if(touched&&kitChoice()<0&&["move","eraseNote"].includes(tool))slot.r=Number(touched.dataset.drum);
         }
-        if(kitScore()&&Math.abs(bottom(slot.r)-p.y-36)>88){say("Toca el pentagrama del instrumento.");return}
+        if(kitScore()&&Math.abs(bottom(slot.r)-p.y-36)>65){say("Toca la línea del instrumento.");return}
         if(partsActive()&&!shown(slot.r)){say("Elige la hoja del instrumento para escribir.");return}
         if(tool==="move"){pickNote(slot,p.y);return}
         const existing=score.bars[bar][slot.r][slot.j];
         if(!pattern&&tool==="tap"&&existing&&existing.len===duration()&&typeof existing.v==="number"&&
-          (type()!==3||kitChoice()<0)&&Math.abs(p.y-bottom(slot.r)+9*existing.v)<4.5){
+          (type()!==3||kitChoice()<0)&&Math.abs(p.y-bottom(slot.r)+9*(drumLines()?4:existing.v))<4.5){
           choose("move");pickNote(slot,p.y);return;
         }
         if(tool==="acc"){
