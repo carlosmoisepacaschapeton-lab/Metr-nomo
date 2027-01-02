@@ -1103,7 +1103,11 @@ body.printing{margin:0;padding:0}
 #pdfNotes [aria-pressed=true]{outline:2px solid #ffab44;outline-offset:-3px}
 #pdfView details{margin:3px 0}
 #pdfView #pdfBox .line{margin:5px 0}
-#reading #pdfView [hidden]{display:none!important}</style>
+#reading #pdfView [hidden]{display:none!important}#reading #photoHistory button{font-size:clamp(11px,3.35vw,14px);padding:3px;white-space:nowrap}
+#reading #photoHistory button[aria-pressed=true]{background:#76e0d1;color:#092537}
+#reading #photoHistory{flex-wrap:wrap}
+#reading #pdfCanvas{user-select:none;-webkit-touch-callout:none}
+</style>
 <dialog id="book">
  <div class="line"><h3>Mis partituras</h3><button class="tiny" aria-label="Cerrar" onclick="this.closest('dialog').close()">×</button></div>
  <div class="line"><input id="scoreName" maxlength="70" placeholder="Nombre de mi ejercicio" aria-label="Nombre del ejercicio"></div>
@@ -1122,8 +1126,9 @@ body.printing{margin:0;padding:0}
 </dialog>
 <dialog id="pdfView" aria-label="Lector de partituras">
  <div class="line"><strong id="pdfTitle"></strong><button hidden id="discardShot" style="flex:none;color:#ffb9bb;border-color:#af5963">Eliminar foto</button><button style="flex:none" id="exitPDF">Cerrar</button></div>
- <div class="line"><button id="pdfPrev" aria-label="Página anterior">‹</button><select id="pdfPage" aria-label="Página"></select><button id="pdfNext" aria-label="Página siguiente">›</button><button id="turnPhoto">Girar</button><button id="cutPhoto">Recortar</button><button id="fullPhoto">Original</button><button id="pdfLess">−</button><button id="pdfMore">＋</button></div>
- <div class="line" id="photoHistory" hidden><button id="undoShot">↶ Deshacer</button><button id="redoShot">↷ Rehacer</button></div>
+ <div class="line"><button id="pdfPrev" aria-label="Página anterior">‹</button><select id="pdfPage" aria-label="Página"></select><button id="pdfNext" aria-label="Página siguiente">›</button><button id="turnPhoto">Girar</button><button id="fullPhoto">Original</button><button id="pdfLess">−</button><button id="pdfMore">＋</button></div>
+ <div class="line" id="photoHistory" hidden><button id="cutPhoto">Recortar</button><button id="erasePhoto">Borrador</button><button id="undoShot">↶ Deshacer</button><button id="redoShot">↷ Rehacer</button></div>
+ <div class="line" hidden id="rubSize"><label for="rubWidth">Grosor</label><input type="range" min="4" max="60" value="22" id="rubWidth" style="flex:1;min-width:60px"></div>
  <div id="pdfPort"><div id="pdfPaper"><canvas id="pdfCanvas"></canvas><div id="cropFrame" hidden></div><div id="pdfMarks"></div></div></div>
  <output id="pdfInfo" role="status"></output>
  <div id="pdfBox" hidden>
@@ -4993,7 +4998,10 @@ body.printing{margin:0;padding:0}
           info.textContent=(pdf?(item.photo?"Foto":"PDF"):(["Melodía","Ritmo","Piano","Percusión","Score"][item.type]+" · "+(item.meter||item.beats+"/4")))+(item.folder?" · "+item.folder:"");
           open.append(info);more.className="tiny";more.textContent="⋯";more.setAttribute("aria-label","Organizar "+item.title);
           open.onclick=()=>{if(pdf)openPDF(item);else{$("saved").value=i;$("loadScore").click()}};
-          more.onclick=()=>{
+          const trash=document.createElement("button");
+          trash.className="tiny";trash.style.color="#ffbabc";trash.setAttribute("aria-label","Eliminar "+item.title);
+          trash.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>';
+          const organize=direct=>{
             const panel=document.createElement("div");panel.className="line";
             const dest=document.createElement("select"),remove=document.createElement("button"),back=document.createElement("button");
             dest.replaceChildren(new Option("Sin carpeta",""),...dirs.map(n=>new Option(n,n)));dest.value=item.folder||"";dest.setAttribute("aria-label","Mover a carpeta");
@@ -5013,9 +5021,11 @@ body.printing{margin:0;padding:0}
             };
             dest.onchange=()=>update(false);remove.textContent="Eliminar";back.textContent="Listo";
             remove.onclick=()=>{if(confirm("¿Eliminar «"+item.title+"» de este navegador?"))update(true)};
+            if(direct)return remove.onclick();
             back.onclick=()=>refreshShelf();panel.append(dest,remove,back);row.replaceWith(panel);
           };
-          row.append(open,more);$("shelf").append(row);
+          more.onclick=()=>organize(false);trash.onclick=()=>organize(true);
+          row.append(open,more,trash);$("shelf").append(row);
         }
       }
       $("addFolder").onclick=()=>{
@@ -5051,7 +5061,7 @@ body.printing{margin:0;padding:0}
         previewing=false;$("pdfPlay").textContent="▶ Escuchar";
       }
       $("pdfView").onclose=()=>{
-        for(const id of ["turnPhoto","cutPhoto","fullPhoto"])$(id).onclick=null;
+        for(const id of ["turnPhoto","cutPhoto","fullPhoto","erasePhoto"])$(id).onclick=null;
         const cv=$("pdfCanvas");cv.onpointerdown=cv.onpointermove=cv.onpointerup=cv.onpointercancel=null;cv.style.touchAction="";$("cropFrame").hidden=true;
         $("undoShot").onclick=$("redoShot").onclick=null;rememberPhoto=null;
         serial++;endPreview();renderJob?.cancel();task?.destroy();task=doc=renderJob=record=null;
@@ -5103,22 +5113,66 @@ body.printing{margin:0;padding:0}
           const r=Math.min(1,2860/Math.max(img.naturalWidth,img.naturalHeight)),base=photoCanvas(img.naturalWidth*r,img.naturalHeight*r),g=base.getContext("2d");
           g.fillStyle="white";g.fillRect(0,0,base.width,base.height);g.drawImage(img,0,0,base.width,base.height);
           const c=$("pdfCanvas");
+          const pos=e=>{const b=c.getBoundingClientRect();return [Math.round(Math.min(1,Math.max(0,(e.clientX-b.left)/b.width))*c.width),Math.round(Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))*c.height)]};
+          let active="",stroke;
+          function rub(path,lastOnly=false){
+            if(!lastOnly){const points=[];for(const pt of path.pts){points.push(pt);rub({...path,pts:points},true)}return}
+            const [dx,dy,w,h]=path.bounds,ctx=c.getContext("2d");
+            const [x,y]=item.crop||[0,0];
+            ctx.save();ctx.translate(-x,-y);ctx.beginPath();ctx.rect(dx,dy,w,h);ctx.clip();
+            ctx.lineWidth=path.width;ctx.strokeStyle="white";ctx.lineJoin=ctx.lineCap="round";
+            const pts=path.pts,start=lastOnly?Math.max(0,pts.length-2):0;
+            ctx.beginPath();ctx.moveTo(...pts[start]);ctx.lineTo(pts[start][0]+.01,pts[start][1]);
+            for(let j=start+1;j<pts.length;j++)ctx.lineTo(...pts[j]);
+            ctx.stroke();ctx.restore();
+          }
+          $("erasePhoto").onclick=()=>{
+            const off=active==="erase";cancelCrop();
+            if(off){displayNotes();return}
+            endPreview();scanPage=false;displayNotes();
+            active="erase";c.style.touchAction="none";$("rubSize").hidden=false;
+            $("erasePhoto").setAttribute("aria-pressed","true");
+            pdfMsg("Pasa el dedo por lo que quieras borrar. Toca Borrador otra vez para terminar.");
+            const [dx,dy]=item.crop||[0,0];
+            const point=e=>{const [x,y]=pos(e);return [x+dx,y+dy]};
+            c.onpointerdown=e=>{
+              if(stroke||!e.isPrimary)return;
+              if(transcript[1]&&!confirm("Borrar hará que se vuelvan a leer las notas. ¿Continuar?")){cancelCrop();scanPage=true;displayNotes();return}
+              c.setPointerCapture(e.pointerId);
+              stroke={id:e.pointerId,bounds:[dx,dy,c.width,c.height],width:+$("rubWidth").value*c.width/c.getBoundingClientRect().width,pts:[point(e)]};
+              rub(stroke);
+            };
+            c.onpointermove=e=>{
+              if(stroke?.id!==e.pointerId)return;
+              stroke.pts.push(point(e));rub(stroke,true);
+            };
+            c.onpointerup=e=>{
+              if(stroke?.id!==e.pointerId)return;
+              c.onpointermove(e);(item.rubs??=[]).push(stroke);stroke=null;transcript={};selectedNote=0;keepReview();
+            };
+            c.onpointercancel=()=>{stroke=null;cancelCrop();paint()};
+          };
           function paint(){
             const rot=item.turn||0,rotated=photoCanvas(rot%2?base.height:base.width,rot%2?base.width:base.height),ctx=rotated.getContext("2d");
             ctx.translate(rotated.width/2,rotated.height/2);ctx.rotate(rot*Math.PI/2);ctx.drawImage(base,-base.width/2,-base.height/2);
             const src=straighten(rotated),[x,y,w,h]=item.crop||[0,0,src.width,src.height];
             c.width=w;c.height=h;c.getContext("2d",{willReadFrequently:true}).drawImage(src,x,y,w,h,0,0,w,h);
+            for(const path of item.rubs||[])rub(path);
             scale=1;$("pdfPaper").style.width="100%";$("pdfPort").scrollTo(0,0);
             scanPage=!!transcript[1];displayNotes();
           }
           function cancelCrop(){
+            active="";$("rubSize").hidden=true;
+            for(const id of ["erasePhoto","cutPhoto"])$(id).setAttribute("aria-pressed","false");
+            if(stroke){stroke=null;paint()}
             cropStart=null;c.style.touchAction="";c.onpointerdown=c.onpointermove=c.onpointerup=c.onpointercancel=null;
             $("cropFrame").hidden=true;$("cutPhoto").textContent="Recortar";
           }
-          function change(turn,crop){
+          function change(turn,crop,reset=false){
             cancelCrop();
+            if(reset&&item.rubs?.length&&!confirm("Se quitarán los borrados y el recorte. Puedes deshacer este cambio. ¿Continuar?"))return;
             if(transcript[1]&&!confirm("Se volverá a leer la foto y se quitarán las correcciones. ¿Continuar?")){displayNotes();return}
-            endPreview();transcript={};item.turn=turn;item.crop=crop;selectedNote=0;paint();keepReview();
+            endPreview();transcript={};if(reset)item.rubs=[];item.turn=turn;item.crop=crop;selectedNote=0;paint();keepReview();
           }
           cancelCrop();paint();
           const history=[];
@@ -5128,7 +5182,7 @@ body.printing{margin:0;padding:0}
           }
           rememberPhoto=()=>{
             history.splice(cursor+1);
-            history.push(structuredClone({turn:item.turn,crop:item.crop,transcript,selectedNote,settings:pdfFields.map(id=>$(id).value)}));
+            history.push(structuredClone({turn:item.turn,crop:item.crop,rubs:item.rubs,transcript,selectedNote,settings:pdfFields.map(id=>$(id).value)}));
             if(history.length>51)history.shift();
             cursor=history.length-1;updateHistory();
           };
@@ -5137,18 +5191,19 @@ body.printing{margin:0;padding:0}
             if(!history[cursor+delta])return;
             endPreview();cancelCrop();
             const prev=structuredClone(history[cursor+=delta]);
-            const redraw=item.turn!==prev.turn||JSON.stringify(item.crop)!==JSON.stringify(prev.crop);
-            item.turn=prev.turn;item.crop=prev.crop;transcript=prev.transcript;selectedNote=prev.selectedNote;
+            const redraw=JSON.stringify(item.rubs)!==JSON.stringify(prev.rubs)||item.turn!==prev.turn||JSON.stringify(item.crop)!==JSON.stringify(prev.crop);
+            item.rubs=prev.rubs;item.turn=prev.turn;item.crop=prev.crop;transcript=prev.transcript;selectedNote=prev.selectedNote;
             pdfFields.forEach((id,i)=>$(id).value=prev.settings[i]);
             if(redraw)paint();else{scanPage=!!transcript[1];displayNotes()}
             updateHistory();keepReview(false);
           }
           $("undoShot").onclick=()=>restore(-1);
           $("redoShot").onclick=()=>restore(1);
-          $("turnPhoto").onclick=()=>change(((item.turn||0)+1)%4,null);
-          $("fullPhoto").onclick=()=>change(0,null);
+          $("turnPhoto").onclick=()=>change(((item.turn||0)+1)%4,null,true);
+          $("fullPhoto").onclick=()=>change(0,null,true);
           $("cutPhoto").onclick=()=>{
-            if(c.onpointerdown){cancelCrop();displayNotes();return}
+            const off=active==="cut";cancelCrop();if(off){displayNotes();return}
+            active="cut";$("cutPhoto").setAttribute("aria-pressed","true");
             endPreview();scanPage=false;displayNotes();c.style.touchAction="none";$("cutPhoto").textContent="Cancelar";
             pdfMsg("Arrastra un rectángulo alrededor del ejercicio. Incluye las cinco líneas y las plicas.");
             const pos=e=>{const b=c.getBoundingClientRect();return [Math.round(Math.min(1,Math.max(0,(e.clientX-b.left)/b.width))*c.width),Math.round(Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))*c.height)]};
@@ -5189,6 +5244,7 @@ body.printing{margin:0;padding:0}
         finally{view.inert=false}
       };
       async function openPDF(item,fresh=false){
+        $("rubSize").hidden=true;
         $("photoHistory").hidden=$("discardShot").hidden=!item.photo;
         $("undoShot").disabled=$("redoShot").disabled=true;
         $("discardShot").disabled=fresh;
@@ -5203,7 +5259,7 @@ body.printing{margin:0;padding:0}
         pdfMsg("Abriendo en este dispositivo…");
         try{
           for(const id of ["pdfPrev","pdfPage","pdfNext"])$(id).hidden=!!item.photo;
-          for(const id of ["turnPhoto","cutPhoto","fullPhoto"])$(id).hidden=!item.photo;
+          for(const id of ["turnPhoto","cutPhoto","fullPhoto","erasePhoto"])$(id).hidden=!item.photo;
           if(item.photo)return await showPhoto(item,token,fresh);
           const lib=await loadReader(),data=await item.file.arrayBuffer();
           if(token!==serial)return;
@@ -5387,9 +5443,9 @@ body.printing{margin:0;padding:0}
       function displayNotes(){
         const ns=notesNow(),c=$("pdfCanvas");
         $("pdfBox").hidden=$("pdfPlay").hidden=$("pdfEdit").hidden=!scanPage;
-        $("pdfScan").textContent=scanPage?(record.photo?"Ver foto":"Ver PDF"):"Leer notas · Beta";
+        $("pdfScan").textContent=scanPage?(record.photo?"Ver foto":"Ver PDF"):(record.photo?"Continuar · Leer notas (beta)":"Leer notas · Beta");
         $("pdfMarks").replaceChildren();$("pdfNotes").replaceChildren();
-        if(!scanPage){pdfMsg(record.photo?"Recorta el ejercicio o pulsa Leer notas.":"Amplía con +. Para una melodía sencilla, toca Leer notas.");return}
+        if(!scanPage){pdfMsg(record.photo?"Elige Recortar para marcar el ejercicio o Borrador para quitar detalles. Luego pulsa Leer notas.":"Amplía con +. Para una melodía sencilla, toca Leer notas.");return}
         pdfMsg(ns.length?ns.length+" figuras propuestas · Página "+pageNo+" · Revisa antes de editar.":"No encontré notas claras. Puedes añadirlas con + Nota.");
         for(const id of ["pdfPlay","pdfEdit","pdfDown","pdfUp","pdfDot","pdfRest","pdfAcc","pdfDur","pdfRemove"])$(id).disabled=!ns.length;
         ns.forEach((n,i)=>{
@@ -5410,7 +5466,7 @@ body.printing{margin:0;padding:0}
         if(i>=0){endPreview();focusPDF(i)}
       };
       $("pdfScan").onclick=()=>{
-        if($("pdfCanvas").onpointerdown)$("cutPhoto").click();endPreview();scanPage=!scanPage;
+        if($("pdfCanvas").onpointerdown)$($("rubSize").hidden?"cutPhoto":"erasePhoto").click();endPreview();scanPage=!scanPage;
         if(scanPage&&!transcript[pageNo]){
           transcript[pageNo]=readStaff($("pdfCanvas"));
           if(!notesNow().length)$("pdfExtras").open=true;
