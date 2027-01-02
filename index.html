@@ -921,6 +921,9 @@ body.printing{margin:0;padding:0}
 #kitParts h3{margin:2px 0 6px}
 #kitParts p{font-size:13px;line-height:1.4;margin:6px 0 12px}
 #kitChecks{display:grid;grid-template-columns:1fr 1fr;gap:5px;max-height:40dvh;overflow:auto}
+#kitChecks .familyTitle{grid-column:1/-1;font-size:12px;color:#8bdded;padding:7px 0 2px;font-weight:bold}
+#kitChecks label span small{display:block;color:#a7d7e7;font-size:11px;margin-top:2px}
+#reading #kitTools #chooseKit{flex:1.7}
 #kitChecks label[hidden]{display:none!important}
 #kitChecks label{display:flex;align-items:center;gap:6px;border-radius:8px;border:1px solid #385374;padding:6px;font-size:13px;min-height:44px}
 #kitChecks label:has(:checked){background:#174a5c;border-color:#70e3d5}
@@ -936,7 +939,7 @@ body.printing{margin:0;padding:0}
 </style><main id="reading" hidden>
 <dialog id="kitParts" aria-labelledby="kitHeading">
 <h3 id="kitHeading">Instrumentos</h3>
-<p>Cambia de familia para combinar instrumentos. Lo que marques se conserva.</p>
+<p>Marca un instrumento para escucharlo y añadirlo. Puedes combinar familias sin perder lo escrito.</p>
 <div class="line"><select id="kitFamily" aria-label="Familia de percusión"></select><input type="search" id="kitQuery" aria-label="Buscar instrumento" placeholder="Buscar en todos" style="flex:1;width:40%"></div>
 <div id="kitChecks"></div>
 <small id="kitCount" role="status"></small>
@@ -3824,7 +3827,7 @@ body.printing{margin:0;padding:0}
           $("stackKit").setAttribute("aria-pressed",String(kitScore()));
           $("joinKit").setAttribute("aria-pressed",String(partsActive()&&score.kitSolo===-1));
           $("joinKit").textContent=$("joinKit").disabled?"Máx. 12":score.kitSolo===-1?"✓ Unidas":"Unir";
-          $("chooseKit").textContent=partsActive()?"Partes ("+score.kitParts.length+")":"Elegir instrumentos";
+          $("chooseKit").textContent=partsActive()?"+ Instrumentos":"Elegir instrumentos";
         }
         $("keyBtn").hidden=type()===1||type()===3;
         $("keyLabel").textContent=keyName(score.minor||0,fifths())+" · "+shortKey(score.minor||0,fifths());
@@ -3898,7 +3901,7 @@ body.printing{margin:0;padding:0}
           strip.dataset.parts=id;
           strip.replaceChildren(...score.kitParts.map(i=>{
             const button=document.createElement("button");
-            button.dataset.solo=i;button.textContent=drumsByStep[i];
+            button.dataset.solo=i;button.textContent=drumsByStep[i]==="Tom grave"?"Tom grave · Napoleón":drumsByStep[i];
             button.onclick=()=>edit(()=>showKitSheet(i));
             return button;
           }));
@@ -3933,6 +3936,18 @@ body.printing{margin:0;padding:0}
         reveal();
         say(kitScore()?"Toca una línea para escribir o un nombre para ver solo su parte.":i<0?"Partes unidas · Elige un instrumento para volver a su hoja.":drumsByStep[i]+" · Toca el tiempo en la línea.");
       }
+      // Display grouping is independent of the saved instrument and position.
+      const drumGroups=[
+        ["Batería · Toms",["Tom agudo","Tom medio","Tom grave"]],
+        ["Batería · Bombo y caja",["Bombo","Tarola","Redoblante","Golpe de aro","Baquetas"]],
+        ["Batería · Charles y platillos",["Charles cerrado","Charles abierto","Charles de pedal","Platillo ride","Platillo crash"]],
+        ["Timbales latinos · Pailas",["Timbal agudo","Timbal grave"]],
+        ["Campanas y accesorios",["Cáscara","Jam block","Campana salsera","Campana cha-chá","Campana","Claves","Cencerro"]],
+        ["Percusión latina",["Cajón peruano","Bongó agudo","Bongó grave","Conga aguda","Conga grave","Maracas","Güiro","Cabasa","Agogó","Shaker"]],
+        ["Orquesta",["Bombo sinfónico","Tambor militar","Triángulo","Pandereta","Castañuelas","Bloque de madera","Gong"]],
+        ["De mano",["Djembé","Darbuka"]]
+      ];
+      const drumDetails={"Tom agudo":"Aéreo 1","Tom medio":"Aéreo 2","Tom grave":"De piso · Napoleón","Timbal agudo":"Macho","Timbal grave":"Hembra"};
       let choices=[];
       function filterDrums(){
         const norm=n=>n.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
@@ -3940,9 +3955,12 @@ body.printing{margin:0;padding:0}
         let found=0;
         for(const box of $("kitChecks").querySelectorAll("input")){
           const name=choices[box.value],aliases={"Tarola":"caja snare","Charles abierto":"charly hi hat","Charles cerrado":"charly hi hat","Platillo crash":"plato platillos","Platillo ride":"plato platillos","Cencerro":"cowbell"};
-          const ok=q?norm(name+" "+(aliases[name]||"")).includes(q):family==="all"||drumFamilies[family].includes(name);
+          const ok=q?norm(name+" "+(aliases[name]||"")+" "+(drumDetails[name]||"")+(name==="Tom grave"?" tom de piso goliat":"")).includes(q):family==="all"||drumFamilies[family].includes(name);
           box.parentElement.hidden=!ok;
           if(ok)found++;
+        }
+        for(const heading of $("kitChecks").querySelectorAll(".familyTitle")){
+          heading.hidden=!$("kitChecks").querySelector('label[data-group="'+heading.dataset.group+'"]:not([hidden])');
         }
         $("kitChecks").scrollTop=0;
         $("allKit").disabled=!found;
@@ -3950,7 +3968,7 @@ body.printing{margin:0;padding:0}
       }
       $("kitFamily").onchange=()=>{$("kitQuery").value="";filterDrums()};
       $("kitQuery").oninput=()=>{$("kitFamily").value="all";filterDrums()};
-      const checkedDrums=()=>Array.from($("kitChecks").querySelectorAll(":checked"),box=>+box.value);
+      const checkedDrums=()=>Array.from($("kitChecks").querySelectorAll(":checked"),box=>+box.value).sort((a,b)=>a-b);
       function checkCount(){
         const count=checkedDrums().length;
         const found=$("kitChecks").querySelectorAll("label:not([hidden])").length;
@@ -3964,17 +3982,30 @@ body.printing{margin:0;padding:0}
         choices=[...new Set([...drumsByStep,...drumBank])];
         $("kitFamily").replaceChildren(new Option("Todos ("+choices.length+")","all"),...Object.keys(drumFamilies).map(n=>new Option(n,n)));
         $("kitFamily").value=partsActive()?"all":baseDrums()===latin?"Timbales":"Batería";
-        $("kitChecks").replaceChildren(...choices.map((name,i)=>{
-          const label=document.createElement("label"),box=document.createElement("input");
-          box.type="checkbox";box.value=i;
-          box.checked=partsActive()?score.kitParts.includes(i):score.bars.some(b=>b[i]?.some(Boolean));
-          label.append(box,name);
-          return label;
-        }));
+        const list=$("kitChecks");
+        list.replaceChildren();
+        drumGroups.forEach(([title,names],g)=>{
+          const heading=document.createElement("div");
+          heading.className="familyTitle";heading.dataset.group=g;heading.textContent=title;list.append(heading);
+          for(const name of names){
+            const i=choices.indexOf(name);if(i<0)continue;
+            const label=document.createElement("label"),box=document.createElement("input"),text=document.createElement("span");
+            box.type="checkbox";box.value=i;box.setAttribute("aria-label",name);
+            box.checked=partsActive()?score.kitParts.includes(i):score.bars.some(b=>b[i]?.some(Boolean));
+            text.textContent=name;
+            if(drumDetails[name]){
+              const hint=document.createElement("small");hint.textContent=drumDetails[name];text.append(hint);
+            }
+            label.dataset.group=g;label.append(box,text);list.append(label);
+          }
+        });
         filterDrums();
         checkCount();$("kitParts").showModal();
       });
-      $("kitChecks").onchange=checkCount;
+      $("kitChecks").onchange=e=>{
+        checkCount();
+        if(e.target.checked)drumPreview(+e.target.value,choices);
+      };
       for(const id of ["allKit","clearKit"])$(id).onclick=()=>{
         for(const box of $("kitChecks").querySelectorAll("input"))if(id==="clearKit"||!box.parentElement.hidden)box.checked=id==="allKit";
         checkCount();
@@ -4008,13 +4039,13 @@ body.printing{margin:0;padding:0}
         leave();setKit($("kitSet").value);resetEditor();
         say("Elige el instrumento y toca el tiempo. Cada conjunto tiene su propio borrador.");
       };
-      async function drumPreview(i){
+      async function drumPreview(i,bank=drumsByStep){
         if(running||type()!==3||i<0)return;
         try{
           await audio();
           if(running||type()!==3||current!==3)return;
           master.gain.value=.75;mg.gain.value=.85;
-          playKit(i,ctx.currentTime+.01,.55,.75);
+          playKit(i,ctx.currentTime+.01,.55,.75,bank);
         }catch{say("No se pudo reproducir el golpe.")}
       }
       $("kitChoice").onchange=()=>edit(()=>{
